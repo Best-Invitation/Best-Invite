@@ -132,6 +132,24 @@ body.editing .editor{transform:translateX(0)}
 .auth-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .auth-status{background:var(--soft);border-radius:12px;padding:11px 13px;font-size:.88rem;text-align:left}
 .auth-status b{color:var(--primary)}
+.guest-tools{display:grid;gap:11px}
+.guest-filters{display:flex;gap:7px;flex-wrap:wrap}
+.guest-filter{border:1.5px solid var(--primary);background:var(--surface);color:var(--primary);border-radius:999px;padding:7px 12px;font-weight:600;font-size:.82rem}
+.guest-filter.active{background:var(--primary);color:#fff}
+.guest-summary{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.guest-stat{background:var(--soft);border-radius:12px;padding:11px;text-align:center}
+.guest-stat b{display:block;color:var(--primary);font-size:1.35rem;line-height:1.15}
+.guest-stat span{font-size:.78rem;color:var(--muted)}
+.guest-list{display:grid;gap:10px}
+.guest-card{border:1.5px solid var(--soft);border-radius:14px;padding:13px;text-align:left;display:grid;gap:5px;overflow-wrap:anywhere}
+.guest-card-head{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}
+.guest-card-head b{color:var(--primary)}
+.guest-badge{border-radius:999px;padding:3px 9px;font-size:.74rem;font-weight:700;white-space:nowrap;background:var(--soft);color:var(--primary)}
+.guest-badge.hadir{background:#e3f2e5;color:#256b35}
+.guest-badge.tidak{background:#fbe4e4;color:#9b2c2c}
+.guest-badge.ragu{background:#fff1cf;color:#856404}
+.guest-meta,.guest-message{font-size:.86rem;color:var(--muted);white-space:pre-line}
+.guest-message{color:var(--ink)}
 .toast{position:fixed;left:50%;bottom:84px;transform:translate(-50%,20px);z-index:90;background:var(--ink);color:#fff;padding:12px 20px;border-radius:999px;font-size:.88rem;opacity:0;pointer-events:none;transition:all .25s ease;max-width:calc(100vw - 32px);text-align:center;box-shadow:var(--shadow)}
 .toast.show{opacity:1;transform:translate(-50%,0)}
 @media(max-width:560px){
@@ -238,10 +256,17 @@ body.editing .editor{transform:translateX(0)}
           <label>Jumlah tamu
             <input type="number" id="rsvpCount" min="1" max="20" value="1" required>
           </label>
+          <label>Nomor WhatsApp (opsional)
+            <input type="tel" id="rsvpWhatsapp" maxlength="30" placeholder="08xxxxxxxxxx" autocomplete="tel">
+          </label>
           <div class="radio-row" role="radiogroup" aria-label="Kehadiran">
             <label><input type="radio" name="hadir" value="Hadir" checked> Hadir</label>
             <label><input type="radio" name="hadir" value="Tidak Hadir"> Tidak Hadir</label>
+            <label><input type="radio" name="hadir" value="Ragu"> Ragu</label>
           </div>
+          <label>Pesan (opsional)
+            <textarea id="rsvpMessage" maxlength="500" rows="3" placeholder="Tulis pesan untuk penyelenggara"></textarea>
+          </label>
           <button class="btn" type="submit">Kirim Konfirmasi via WhatsApp</button>
           <p class="note">Konfirmasi diteruskan ke WhatsApp penyelenggara.</p>
         </form>
@@ -690,6 +715,7 @@ var GROUPS = [
     F('coverTitle','Tulisan kecil di sampul')
   ]},
   {title:'Akun, Kuota & Donasi', quota:true, fields:[]},
+  {title:'Tamu & Konfirmasi Kehadiran', guests:true, fields:[]},
   {title:'Teks Pembuka & Penutup', fields:[
     F('salam','Salam pembuka'),
     F('introText','Teks pembuka','textarea'),
@@ -766,6 +792,7 @@ function buildEditor(){
     var fs = el('fieldset');
     fs.appendChild(el('legend', null, group.title));
     if(group.quota) fs.appendChild(quotaBox());
+    if(group.guests) fs.appendChild(guestBox());
     if(group.actions) buildActions(fs);
     group.fields.forEach(function(f){ fs.appendChild(buildField(f)); });
     body.appendChild(fs);
@@ -1115,6 +1142,189 @@ function renderQuota(){
       : quota >= FREE_QUOTA;
     donate.classList.toggle('hidden', !exhausted);
   }
+  renderGuestPanel();
+}
+
+
+/* ===== Tamu & konfirmasi kehadiran (hanya pembuat yang login) ===== */
+var guestRsvps = [];
+var guestSummary = null;
+var guestFilter = 'Semua';
+var guestLoaded = false;
+var guestLoading = false;
+var guestError = '';
+function normalizeAttendance(value){
+  var text = String(value || '').trim().toLowerCase();
+  if(text.indexOf('tidak') !== -1 || text.indexOf('absen') !== -1 ||
+     text.indexOf('berhalangan') !== -1) return 'Tidak Hadir';
+  if(text.indexOf('ragu') !== -1 || text.indexOf('mungkin') !== -1 ||
+     text.indexOf('belum') !== -1) return 'Ragu';
+  if(text.indexOf('hadir') !== -1 || text === 'ya' || text === 'datang') return 'Hadir';
+  return 'Ragu';
+}
+function summarizeGuests(guests){
+  var summary = {totalResponses:0, attendingPeople:0, attendingResponses:0,
+    notAttendingResponses:0, notAttendingPeople:0,
+    unsureResponses:0, unsurePeople:0};
+  (guests || []).forEach(function(guest){
+    var count = Math.max(1, Math.min(100, Math.floor(Number(guest.jumlah_tamu) || 1)));
+    var status = normalizeAttendance(guest.kehadiran);
+    summary.totalResponses += 1;
+    if(status === 'Hadir'){
+      summary.attendingResponses += 1; summary.attendingPeople += count;
+    } else if(status === 'Tidak Hadir'){
+      summary.notAttendingResponses += 1; summary.notAttendingPeople += count;
+    } else {
+      summary.unsureResponses += 1; summary.unsurePeople += count;
+    }
+  });
+  return summary;
+}
+function filterGuests(guests, filter){
+  if(!filter || filter === 'Semua') return (guests || []).slice();
+  return (guests || []).filter(function(guest){
+    return normalizeAttendance(guest.kehadiran) === filter;
+  });
+}
+function guestBox(){
+  var box = el('div','guest-tools');
+  box.id = 'guestBox';
+  return box;
+}
+function formatGuestTime(value){
+  var date = new Date(value);
+  if(isNaN(date)) return value ? String(value) : '-';
+  return new Intl.DateTimeFormat('id-ID',{
+    day:'numeric', month:'short', year:'numeric',
+    hour:'2-digit', minute:'2-digit'
+  }).format(date) + ' WIB';
+}
+function renderGuestPanel(){
+  var box = document.getElementById('guestBox');
+  if(!box) return;
+  if(!apiConfigured() || !authToken){
+    guestRsvps = []; guestSummary = null; guestLoaded = false; guestError = '';
+  }
+  box.textContent = '';
+  box.appendChild(el('p','note',
+    'Lihat siapa yang konfirmasi Hadir, Tidak Hadir, atau Ragu untuk undangan milik akun ini.'));
+
+  var loadBtn = el('button','btn small',
+    guestLoading ? 'Memuat Daftar Tamu…' : 'Muat Daftar Tamu');
+  loadBtn.type = 'button';
+  loadBtn.disabled = guestLoading;
+  loadBtn.style.width = '100%';
+  loadBtn.addEventListener('click', loadGuests);
+  box.appendChild(loadBtn);
+
+  if(!apiConfigured()){
+    box.appendChild(el('div','auth-status',
+      'Daftar tamu belum bisa dicek karena API server belum tersambung. RSVP yang masuk lewat WhatsApp belum terkumpul otomatis di sini.'));
+    return;
+  }
+  if(!authToken){
+    box.appendChild(el('div','auth-status',
+      'Masuk atau daftar dulu di panel Akun, Kuota & Donasi untuk melihat daftar tamu undangan Anda.'));
+    return;
+  }
+  if(guestError){
+    box.appendChild(el('div','auth-status', guestError));
+    return;
+  }
+  if(!guestLoaded){
+    box.appendChild(el('p','note','Tekan “Muat Daftar Tamu” untuk mengambil RSVP terbaru dari server.'));
+    return;
+  }
+
+  var summary = guestSummary || summarizeGuests(guestRsvps);
+  var stats = el('div','guest-summary');
+  [
+    [summary.totalResponses, 'Total respons'],
+    [summary.attendingPeople, 'Total orang hadir'],
+    [summary.notAttendingResponses, 'Tidak hadir (respons)'],
+    [summary.unsureResponses, 'Ragu (respons)']
+  ].forEach(function(item){
+    var stat = el('div','guest-stat');
+    stat.appendChild(el('b', null, String(item[0] || 0)));
+    stat.appendChild(el('span', null, item[1]));
+    stats.appendChild(stat);
+  });
+  box.appendChild(stats);
+  box.appendChild(el('p','note',
+    'Rincian orang: hadir ' + summary.attendingPeople +
+    ', tidak hadir ' + summary.notAttendingPeople +
+    ', ragu ' + summary.unsurePeople + '.'));
+
+  var filters = el('div','guest-filters');
+  filters.setAttribute('aria-label','Filter kehadiran tamu');
+  ['Semua','Hadir','Tidak Hadir','Ragu'].forEach(function(filter){
+    var btn = el('button','guest-filter' + (guestFilter === filter ? ' active' : ''), filter);
+    btn.type = 'button';
+    btn.setAttribute('aria-pressed', guestFilter === filter ? 'true' : 'false');
+    btn.addEventListener('click', function(){
+      guestFilter = filter; renderGuestPanel();
+    });
+    filters.appendChild(btn);
+  });
+  box.appendChild(filters);
+
+  var visible = filterGuests(guestRsvps, guestFilter);
+  if(!visible.length){
+    box.appendChild(el('div','auth-status',
+      guestRsvps.length
+        ? 'Tidak ada tamu dengan status ' + guestFilter + '.'
+        : 'Belum ada tamu yang mengirim konfirmasi kehadiran.'));
+    return;
+  }
+  var list = el('div','guest-list');
+  visible.forEach(function(guest){
+    var status = normalizeAttendance(guest.kehadiran);
+    var card = el('article','guest-card');
+    var head = el('div','guest-card-head');
+    head.appendChild(el('b', null, guest.nama_tamu || 'Tamu tanpa nama'));
+    var badgeClass = status === 'Hadir' ? 'hadir' :
+      (status === 'Tidak Hadir' ? 'tidak' : 'ragu');
+    head.appendChild(el('span','guest-badge ' + badgeClass, status));
+    card.appendChild(head);
+    if(guest.invitationTitle){
+      card.appendChild(el('p','guest-meta','Undangan: ' + guest.invitationTitle));
+    }
+    card.appendChild(el('p','guest-meta',
+      'Jumlah tamu: ' + Math.max(1, Math.floor(Number(guest.jumlah_tamu) || 1)) + ' orang'));
+    card.appendChild(el('p','guest-meta',
+      'WhatsApp: ' + (guest.whatsapp || '-')));
+    if(guest.pesan) card.appendChild(el('p','guest-message', guest.pesan));
+    card.appendChild(el('p','guest-meta',
+      'Waktu: ' + formatGuestTime(guest.waktu_kirim)));
+    list.appendChild(card);
+  });
+  box.appendChild(list);
+}
+function loadGuests(){
+  if(!apiConfigured()){
+    toast('API server belum tersambung, daftar tamu belum bisa dimuat.');
+    renderGuestPanel(); return;
+  }
+  if(!authToken){
+    toast('Masuk dulu untuk melihat daftar tamu undangan Anda.');
+    renderGuestPanel();
+    var wa = document.getElementById('authWhatsapp');
+    if(wa) wa.focus();
+    return;
+  }
+  guestLoading = true; guestError = ''; renderGuestPanel();
+  apiCall('list_rsvp').then(function(data){
+    if(!data.ok) throw new Error(data.error || 'Daftar tamu gagal dimuat.');
+    guestRsvps = Array.isArray(data.guests) ? data.guests : [];
+    guestSummary = data.summary || summarizeGuests(guestRsvps);
+    guestLoaded = true;
+    toast('Daftar tamu dimuat: ' + guestRsvps.length + ' respons.');
+  }).catch(function(err){
+    guestError = err.message || 'Daftar tamu gagal dimuat dari server.';
+    toast(guestError);
+  }).then(function(){
+    guestLoading = false; renderGuestPanel();
+  });
 }
 
 /* ===== Simpanan & bagikan ===== */
@@ -1193,13 +1403,17 @@ document.getElementById('rsvpForm').addEventListener('submit', function(ev){
   if(phone.length < 9){ toast('Nomor WhatsApp penyelenggara belum diisi pembuat undangan.'); return; }
   var name = document.getElementById('rsvpName').value.trim();
   var count = document.getElementById('rsvpCount').value;
+  var guestWhatsapp = document.getElementById('rsvpWhatsapp').value.trim();
+  var guestMessage = document.getElementById('rsvpMessage').value.trim();
   var hadir = document.querySelector('input[name=hadir]:checked').value;
   var names = state.mainName + (state.showSecond && state.secondName ? ' & ' + state.secondName : '');
   var text = 'Halo, saya ' + name + '. Konfirmasi kehadiran acara ' + TYPES[state.type] + ' ' + names +
-    ': ' + hadir + ', jumlah tamu ' + count + ' orang. Terima kasih.';
+    ': ' + hadir + ', jumlah tamu ' + count + ' orang.' +
+    (guestMessage ? ' Pesan: ' + guestMessage : '') + ' Terima kasih.';
   if(apiConfigured() && state.invitationId){
     apiCall('rsvp', {invitationId:state.invitationId, nama_tamu:name,
-      jumlah_tamu:count, kehadiran:hadir}).catch(function(){});
+      whatsapp:guestWhatsapp, jumlah_tamu:count, kehadiran:hadir,
+      pesan:guestMessage}).catch(function(){});
   }
   window.open('https://wa.me/' + phone + '?text=' + encodeURIComponent(text), '_blank', 'noopener');
 });

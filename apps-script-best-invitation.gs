@@ -82,6 +82,7 @@ function doPost(e) {
       return json_(consumeInvitation_(body));
     }
     if (action === 'rsvp') return json_(createRsvp_(body));
+    if (action === 'list_rsvp' || action === 'my_rsvps') return json_(listRsvps_(body));
     if (action === 'wish') return json_(createWish_(body));
     if (action === 'donation_request') return json_(createDonationRequest_(body));
     return json_({ok: false, error: 'Aksi tidak dikenal.'});
@@ -357,13 +358,104 @@ function createRsvp_(body) {
       nama_tamu: nama,
       whatsapp: normalizeWhatsapp_(body.whatsapp) || cleanText_(body.whatsapp, 30),
       jumlah_tamu: clampInt_(body.jumlah_tamu || body.jumlah, 1, 100, 1),
-      kehadiran: cleanText_(body.kehadiran, 50),
+      kehadiran: normalizeAttendance_(body.kehadiran),
       pesan: cleanText_(body.pesan, 1000),
       waktu_kirim: new Date()
     };
     appendObject_('Tamu_RSVP', row);
     return {ok: true, id: row.id_rsvp, message: 'RSVP tersimpan.'};
   });
+}
+
+
+function normalizeAttendance_(value) {
+  var text = String(value || '').trim().toLowerCase();
+  if (text.indexOf('tidak') !== -1 || text.indexOf('absen') !== -1 ||
+      text.indexOf('berhalangan') !== -1) return 'Tidak Hadir';
+  if (text.indexOf('ragu') !== -1 || text.indexOf('mungkin') !== -1 ||
+      text.indexOf('belum') !== -1) return 'Ragu';
+  if (text.indexOf('hadir') !== -1 || text === 'ya' || text === 'datang') {
+    return 'Hadir';
+  }
+  return 'Ragu';
+}
+
+function summarizeRsvps_(guests) {
+  var summary = {
+    totalResponses: 0,
+    attendingPeople: 0,
+    attendingResponses: 0,
+    notAttendingResponses: 0,
+    notAttendingPeople: 0,
+    unsureResponses: 0,
+    unsurePeople: 0
+  };
+  (guests || []).forEach(function(guest) {
+    var count = clampInt_(guest.jumlah_tamu, 1, 100, 1);
+    var status = normalizeAttendance_(guest.kehadiran);
+    summary.totalResponses += 1;
+    if (status === 'Hadir') {
+      summary.attendingResponses += 1;
+      summary.attendingPeople += count;
+    } else if (status === 'Tidak Hadir') {
+      summary.notAttendingResponses += 1;
+      summary.notAttendingPeople += count;
+    } else {
+      summary.unsureResponses += 1;
+      summary.unsurePeople += count;
+    }
+  });
+  return summary;
+}
+
+/**
+ * Daftar RSVP hanya untuk undangan milik pengguna yang login.
+ * Token menentukan pemilik; ID pengguna dari frontend tidak dipercaya.
+ */
+function listRsvps_(body) {
+  ensureWorkbook_();
+  var auth = requireAuth_(body.token);
+  var ownerId = String(auth.row.id_pengguna || '');
+  var invitations = {};
+  readTable_('Undangan').rows.forEach(function(row) {
+    if (String(row.id_pengguna || '') === ownerId) {
+      invitations[String(row.id_undangan || '')] = {
+        id: String(row.id_undangan || ''),
+        judul: String(row.judul || ''),
+        jenis_pesta: String(row.jenis_pesta || ''),
+        nama_utama: String(row.nama_utama || ''),
+        nama_kedua: String(row.nama_kedua || '')
+      };
+    }
+  });
+
+  var guests = readTable_('Tamu_RSVP').rows.filter(function(row) {
+    return Object.prototype.hasOwnProperty.call(
+      invitations, String(row.id_undangan || ''));
+  }).map(function(row) {
+    var invitation = invitations[String(row.id_undangan || '')];
+    var sentAt = parseDate_(row.waktu_kirim);
+    return {
+      id: String(row.id_rsvp || ''),
+      invitationId: invitation.id,
+      invitationTitle: invitation.judul ||
+        [invitation.nama_utama, invitation.nama_kedua].filter(Boolean).join(' & '),
+      nama_tamu: String(row.nama_tamu || ''),
+      whatsapp: String(row.whatsapp || ''),
+      jumlah_tamu: clampInt_(row.jumlah_tamu, 1, 100, 1),
+      kehadiran: normalizeAttendance_(row.kehadiran),
+      pesan: String(row.pesan || ''),
+      waktu_kirim: sentAt ? sentAt.toISOString() : String(row.waktu_kirim || '')
+    };
+  }).sort(function(a, b) {
+    return String(b.waktu_kirim).localeCompare(String(a.waktu_kirim));
+  }).slice(0, 1000);
+
+  return {
+    ok: true,
+    guests: guests,
+    summary: summarizeRsvps_(guests)
+  };
 }
 
 function createWish_(body) {
