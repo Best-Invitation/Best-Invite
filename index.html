@@ -51,7 +51,9 @@ input,textarea,select{font-family:inherit;font-size:1rem}
 .cover .frame{border:1.5px solid var(--accent);border-radius:28px;padding:44px 28px;max-width:560px;width:100%;background:color-mix(in srgb,var(--surface) 82%,transparent);box-shadow:var(--shadow);position:relative}
 .cover .frame::before{content:"";position:absolute;inset:8px;border:1px solid var(--soft);border-radius:22px;pointer-events:none}
 .cover-kicker{letter-spacing:.35em;text-transform:uppercase;font-size:.75rem;color:var(--muted)}
-.cover-names{font-family:var(--font-script);font-size:clamp(2.6rem,9vw,4.2rem);color:var(--primary);line-height:1.15;margin:14px 0 6px;overflow-wrap:break-word}
+.cover-names{font-family:var(--font-script);font-size:clamp(2.6rem,9vw,4.2rem);color:var(--primary);line-height:1.15;margin:14px 0 6px;display:grid;justify-items:center;gap:2px;max-width:100%}
+.cover-name-line{display:block;white-space:nowrap;max-width:100%;text-align:center}
+.cover-amp{font-size:.62em;line-height:1;color:var(--accent)}
 .cover-date{font-family:var(--font-display);font-size:1.05rem;color:var(--ink);margin-bottom:26px}
 .cover-photo{width:min(320px,82vw);aspect-ratio:1;object-fit:cover;border-radius:22px;margin:18px auto 4px;border:3px solid var(--accent);box-shadow:var(--shadow);display:block}
 .guest-notice{background:#fff1cf;color:#856404;border-radius:12px;padding:11px 13px;font-size:.88rem;margin:14px auto 0;max-width:460px}
@@ -61,9 +63,10 @@ input,textarea,select{font-family:inherit;font-size:1rem}
 .send-guest-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .send-guest-actions .btn{padding:9px 10px;font-size:.84rem}
 .share-link{overflow-wrap:anywhere}
-.guest-box{margin:22px auto 26px}
-.guest-box p{font-size:.85rem;color:var(--muted)}
-.guest-name{font-family:var(--font-display);font-size:1.35rem;font-weight:700;color:var(--ink);overflow-wrap:break-word}
+.guest-box{margin:24px auto 26px;padding-top:18px;border-top:1px solid var(--accent);max-width:420px}
+.guest-box p{font-size:.9rem;color:var(--muted);margin:2px 0}
+.guest-to{letter-spacing:.12em;text-transform:uppercase;font-weight:700;color:var(--primary)!important}
+.guest-name{font-family:var(--font-display);font-size:clamp(1.6rem,6vw,2.1rem);font-weight:700;color:var(--ink);line-height:1.25;overflow-wrap:break-word;margin:6px 0!important}
 
 /* Isi */
 main{max-width:760px;margin:0 auto;padding:0 18px 110px}
@@ -75,7 +78,7 @@ section{padding:56px 0 8px;text-align:center}
 .quote-src{margin-top:12px;font-size:.85rem;color:var(--muted);font-weight:600}
 .profile-grid{display:grid;grid-template-columns:1fr;gap:16px}
 @media(min-width:620px){.profile-grid.duo{grid-template-columns:1fr 1fr}}
-.profile-name{font-family:var(--font-script);font-size:2.2rem;color:var(--primary);line-height:1.2;overflow-wrap:break-word}
+.profile-name{font-family:var(--font-script);font-size:clamp(1.8rem,6vw,2.2rem);color:var(--primary);line-height:1.2;white-space:nowrap;max-width:100%;text-align:center}
 .profile-info{color:var(--muted);font-size:.92rem;white-space:pre-line}
 .ampersand{font-family:var(--font-script);font-size:2rem;color:var(--accent)}
 .count-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;max-width:480px;margin:0 auto}
@@ -183,10 +186,11 @@ body.previewing .topbar{justify-content:center}
     <div class="frame">
       <p class="cover-kicker" data-out="coverTitle">The Wedding Of</p>
       <img class="cover-photo hidden" id="coverPhoto" alt="Foto utama undangan">
-      <h1 class="cover-names" id="coverNames">Bang Best &amp; Dek M</h1>
+      <h1 class="cover-names" id="coverNames"><span class="cover-name-line" id="coverMainName">Bang Best</span><span class="cover-name-line cover-amp" id="coverAmp">&amp;</span><span class="cover-name-line" id="coverSecondName">Dek M</span></h1>
       <p class="cover-date" id="coverDate"></p>
       <div class="guest-box">
-        <p>Kepada Yth.<br>Bapak/Ibu/Saudara/i</p>
+        <p class="guest-to">Kepada Yth:</p>
+        <p>Bapak/Ibu/Saudara/i</p>
         <p class="guest-name" id="guestNameOut">Tamu Undangan</p>
         <p>di tempat</p>
       </div>
@@ -700,6 +704,35 @@ function inviteTextFor(guestName){
     state.familyName;
 }
 
+function fitOneLine(el, maxWidth){
+  if(!el || !maxWidth) return;
+  el.style.fontSize = '';
+  var size = parseFloat(getComputedStyle(el).fontSize) || 16;
+  var width = el.scrollWidth;
+  if(width > maxWidth && width > 0){
+    el.style.fontSize = Math.max(14, Math.floor(size * maxWidth / width)) + 'px';
+  }
+}
+function fitScriptNames(){
+  var cover = document.getElementById('coverNames');
+  if(cover){
+    cover.style.fontSize = '';
+    var coverWidth = cover.clientWidth;
+    var lines = cover.querySelectorAll('.cover-name-line:not(.hidden)');
+    var widest = 0;
+    lines.forEach(function(line){ widest = Math.max(widest, line.scrollWidth); });
+    if(coverWidth && widest > coverWidth){
+      var size = parseFloat(getComputedStyle(cover).fontSize) || 16;
+      cover.style.fontSize = Math.max(22, Math.floor(size * coverWidth / widest)) + 'px';
+    }
+  }
+  document.querySelectorAll('.profile-name').forEach(function(el){
+    if(el.offsetParent !== null) fitOneLine(el, el.clientWidth);
+  });
+}
+window.addEventListener('resize', fitScriptNames);
+if(document.fonts && document.fonts.ready) document.fonts.ready.then(fitScriptNames);
+
 function render(){
   document.documentElement.setAttribute('data-theme', state.theme);
   document.documentElement.setAttribute('data-font', state.font);
@@ -709,9 +742,13 @@ function render(){
     var k = el.getAttribute('data-out');
     el.textContent = state[k] || '';
   });
-  var names = state.mainName || '';
-  if(state.showSecond && state.secondName) names += ' & ' + state.secondName;
-  document.getElementById('coverNames').textContent = names;
+  var hasSecond = !!(state.showSecond && state.secondName);
+  document.getElementById('coverMainName').textContent = state.mainName || '';
+  document.getElementById('coverAmp').classList.toggle('hidden', !hasSecond);
+  var coverSecond = document.getElementById('coverSecondName');
+  coverSecond.textContent = hasSecond ? state.secondName : '';
+  coverSecond.classList.toggle('hidden', !hasSecond);
+  fitScriptNames();
   document.getElementById('coverDate').textContent = fmtDate(state.event1Date);
   document.getElementById('guestNameOut').textContent = guestFromUrl() || state.guestName || 'Tamu Undangan';
   var photo = state.uploadedPhoto || (isHttps(state.photoUrl) ? state.photoUrl : '') ||
@@ -1789,6 +1826,7 @@ function renderShareBox(){
 document.getElementById('openBtn').addEventListener('click', function(){
   document.getElementById('isi').classList.remove('hidden');
   document.getElementById('bottomNav').classList.remove('hidden');
+  fitScriptNames();
   document.getElementById('pembuka').scrollIntoView({behavior:'smooth'});
   if(isHttps(state.musicUrl)){
     var audio = document.getElementById('music');

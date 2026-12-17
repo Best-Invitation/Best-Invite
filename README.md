@@ -42,7 +42,11 @@ contoh; jenis pesta lain tidak memakai foto contoh ini.
 
 ## Fitur tamu
 
-Sampul nama tamu + tombol Buka Undangan, salam pembuka, kutipan/doa sesuai
+Sampul urut: judul acara, foto, nama pasangan bertumpuk (nama utama, &,
+nama kedua; ukuran menyesuaikan agar tiap nama satu baris), tanggal, lalu
+"Kepada Yth:" dan nama tamu dari tautan tampil besar sebelum tombol
+Buka Undangan; isi baru tampil sesudah tombol itu diklik. Lalu salam
+pembuka, kutipan/doa sesuai
 jenis pesta, profil, hitung mundur, detail acara 1 & 2 dengan tombol Google
 Maps, galeri foto, RSVP (tersimpan ke server dan diteruskan ke WhatsApp
 penyelenggara bila nomornya diisi), Doa & Ucapan, amplop digital + kirim
