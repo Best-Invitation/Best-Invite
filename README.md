@@ -18,7 +18,9 @@ ramah HP dan komputer, bahasa Indonesia.
    lalu tetap bebas diedit: tema warna, gaya huruf, tampil/sembunyi bagian,
    musik (URL audio https), semua teks/nama/orang tua, tanggal/jam/tempat/
    alamat/tautan Google Maps, unggah foto utama & galeri, rekening/kado,
-   dan nomor WhatsApp RSVP. Pratinjau langsung berubah.
+   dan nomor WhatsApp RSVP. Tekan **Pratinjau Undangan** di kepala panel
+   edit untuk melihat undangan layar penuh persis tampilan tamu, lalu
+   **Kembali Mengedit** untuk melanjutkan tanpa kehilangan isian.
 3. Hasil edit tersimpan otomatis di browser pembuat. Gunakan **Unduh Simpanan
    JSON** untuk menyimpan hasil edit dan **Buka lagi simpanan JSON** untuk
    melanjutkannya.

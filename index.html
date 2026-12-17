@@ -121,6 +121,10 @@ body.editing .editor{transform:translateX(0)}
 @media(min-width:980px){body.editing .page{margin-right:400px}}
 .editor-head{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:16px 18px;border-bottom:1px solid var(--soft)}
 .editor-head h2{font-family:var(--font-display);color:var(--primary);font-size:1.2rem}
+.editor-head-actions{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.preview-back{position:fixed;right:16px;bottom:84px;z-index:80;box-shadow:var(--shadow)}
+body.previewing .topbar{justify-content:center}
+@media(max-width:560px){.editor-head{align-items:flex-start}.editor-head-actions .btn.small{padding:8px 12px}.preview-back{right:12px;bottom:78px}}
 .editor-body{overflow-y:auto;padding:16px 18px 40px;display:grid;gap:18px;align-content:start}
 .editor fieldset{border:1.5px solid var(--soft);border-radius:14px;padding:14px;display:grid;gap:11px}
 .editor legend{font-weight:700;color:var(--primary);padding:0 6px;font-size:.92rem}
@@ -339,11 +343,15 @@ body.editing .editor{transform:translateX(0)}
 <aside class="editor" id="editor" aria-label="Panel edit template">
   <div class="editor-head">
     <h2>Edit Template</h2>
-    <button class="btn small ghost" id="editClose" type="button">Tutup</button>
+    <div class="editor-head-actions">
+      <button class="btn small" id="previewBtn" type="button">Pratinjau Undangan</button>
+      <button class="btn small ghost" id="editClose" type="button">Tutup</button>
+    </div>
   </div>
   <div class="editor-body" id="editorBody"></div>
 </aside>
 
+<button class="btn preview-back hidden" id="previewBack" type="button">Kembali Mengedit</button>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <audio id="music" loop preload="none"></audio>
 
@@ -540,8 +548,28 @@ function sanitize(raw){
   return s;
 }
 
+function migrateOldExample(s){
+  /* Simpanan lama contoh Robil & Zulyanti menimpa contoh baru Bang Best &
+     Dek M. Ganti hanya field contoh lama itu, dan hanya bila undangan
+     belum tercatat; nama editan pengguna sendiri tidak ditimpa. Login,
+     daftar tamu, dan isian lain dipertahankan. */
+  if(!s || s.type !== 'pernikahan' || s.invitationId) return false;
+  var oldMain = /robil/i.test(s.mainName || '');
+  var oldSecond = /zulyanti/i.test(s.secondName || '');
+  var oldFamily = /robil|zulyanti/i.test(s.familyName || '');
+  if(!oldMain && !oldSecond && !oldFamily) return false;
+  if(oldMain){ s.mainName = 'Bang Best'; s.mainInfo = PRESETS.pernikahan.mainInfo; }
+  if(oldSecond){ s.secondName = 'Dek M'; s.secondInfo = PRESETS.pernikahan.secondInfo; }
+  if(oldMain && oldSecond) s.showSecond = true;
+  if(oldFamily) s.familyName = PRESETS.pernikahan.familyName;
+  return true;
+}
 var state;
-try{ state = sanitize(JSON.parse(localStorage.getItem(LS_STATE) || 'null')); }
+var migratedOldExample = false;
+try{
+  state = sanitize(JSON.parse(localStorage.getItem(LS_STATE) || 'null'));
+  migratedOldExample = migrateOldExample(state);
+}
 catch(e){ state = defaultState('pernikahan'); }
 var quota = 0;
 try{ quota = Math.max(0, parseInt(localStorage.getItem(LS_QUOTA) || '0', 10) || 0); }catch(e){}
@@ -551,6 +579,7 @@ function save(){
   catch(e){ toast('Penyimpanan browser penuh. Unduh simpanan JSON agar editan tidak hilang.'); }
 }
 function saveQuota(){ try{ localStorage.setItem(LS_QUOTA, String(quota)); }catch(e){} }
+if(migratedOldExample) save();
 var authToken = '';
 try{ authToken = localStorage.getItem(LS_AUTH_TOKEN) || ''; }catch(e){}
 var authUser = null;
@@ -1698,6 +1727,7 @@ function buildActions(fs){
     reader.onload = function(){
       try{
         state = sanitize(JSON.parse(reader.result));
+        migrateOldExample(state);
         save(); buildEditor(); render();
         toast('Simpanan dibuka. Selamat melanjutkan edit.');
       }catch(e){ toast('Berkas simpanan tidak valid.'); }
@@ -1781,6 +1811,8 @@ document.getElementById('openBtn').addEventListener('click', function(){
   }
 });
 document.getElementById('editToggle').addEventListener('click', function(){
+  document.body.classList.remove('previewing');
+  document.getElementById('previewBack').classList.add('hidden');
   document.body.classList.toggle('editing');
   this.textContent = document.body.classList.contains('editing') ? 'Selesai Edit' : 'Edit Template';
 });
@@ -1788,6 +1820,30 @@ document.getElementById('editClose').addEventListener('click', function(){
   document.body.classList.remove('editing');
   document.getElementById('editToggle').textContent = 'Edit Template';
 });
+function enterPreview(){
+  if(guestMode) return;
+  render();
+  document.body.classList.remove('editing');
+  document.body.classList.add('previewing');
+  document.getElementById('editToggle').classList.add('hidden');
+  document.getElementById('editToggle').textContent = 'Edit Template';
+  document.getElementById('previewBack').classList.remove('hidden');
+  document.getElementById('isi').classList.add('hidden');
+  document.getElementById('bottomNav').classList.add('hidden');
+  document.getElementById('sampul').scrollIntoView({behavior:'smooth'});
+  var video = document.getElementById('coverVideo');
+  if(video && !video.classList.contains('hidden')) video.play().catch(function(){});
+}
+function exitPreview(){
+  document.body.classList.remove('previewing');
+  document.getElementById('previewBack').classList.add('hidden');
+  if(guestMode) return;
+  document.getElementById('editToggle').classList.remove('hidden');
+  document.body.classList.add('editing');
+  document.getElementById('editToggle').textContent = 'Selesai Edit';
+}
+document.getElementById('previewBtn').addEventListener('click', enterPreview);
+document.getElementById('previewBack').addEventListener('click', exitPreview);
 document.getElementById('rsvpForm').addEventListener('submit', function(ev){
   ev.preventDefault();
   var phone = (state.whatsapp || '').replace(/\D/g,'');
@@ -1841,6 +1897,9 @@ function loadSharedInvitation(){
   if(!invId) return;
   guestMode = true;
   document.getElementById('editToggle').classList.add('hidden');
+  document.getElementById('previewBtn').classList.add('hidden');
+  document.getElementById('previewBack').classList.add('hidden');
+  document.body.classList.remove('previewing');
   document.body.classList.remove('editing');
   if(!apiConfigured()){
     showGuestNotice('Undangan ini belum bisa dimuat karena server belum tersambung. Yang tampil contoh bawaan.');
