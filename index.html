@@ -877,8 +877,15 @@ function quotaBox(){
     row.appendChild(copy);
     donate.appendChild(row);
   });
+  var waNote = el('p', null, 'Sesudah donasi, kirim bukti donasi lewat WhatsApp ke Bang Best untuk persetujuan undangan ke-31 dan seterusnya. Lampirkan foto/screenshot bukti transfer di WhatsApp.');
+  donate.appendChild(waNote);
+  var waBtn = el('a','btn small','Kirim Bukti Donasi via WhatsApp');
+  waBtn.href = 'https://wa.me/6282388494114?text=' + encodeURIComponent('Halo Bang Best, saya pembuat undangan di Best Invitation. Saya sudah membuat lebih dari 30 undangan dan sudah berdonasi ke Bank Best. Berikut saya lampirkan bukti donasinya. Mohon persetujuan untuk undangan ke-31 dan seterusnya. Nama: ... Nominal donasi: ... Kanal: QRIS/E-Wallet ShopeePay/BSI');
+  waBtn.target = '_blank'; waBtn.rel = 'noopener noreferrer';
+  waBtn.style.display = 'block'; waBtn.style.textAlign = 'center'; waBtn.style.marginTop = '10px';
+  donate.appendChild(waBtn);
   box.appendChild(donate);
-  var note = el('p','note','30 undangan pertama gratis. Hitungan ini tersimpan di browser pembuat sebagai pengingat kejujuran, bukan kunci mutlak.');
+  var note = el('p','note','30 undangan pertama gratis. Undangan ke-31 dan seterusnya menunggu donasi dan persetujuan Bang Best lewat bukti WhatsApp. Hitungan ini tersimpan di browser pembuat sebagai pengingat kejujuran, bukan kunci mutlak.');
   box.appendChild(note);
   return box;
 }
