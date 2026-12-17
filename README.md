@@ -68,10 +68,10 @@ RSVP/ucapan tamu terhubung ke undangan itu. Nama dan nomor WhatsApp daftar
 tamu pembuat tidak ikut dibagikan ke penerima.
 
 **Pratinjau tautan (Open Graph):** `index.html` memuat meta Open Graph +
-Twitter Card berjudul **Bank Best Invitation — Bikin Event Spesial
+Twitter Card berjudul **Best-Invitation — Bikin Event Spesial
 Terindah**, deskripsi umum undangan digital semua pesta dengan 15
 undangan pertama gratis, dan gambar `og-cover.svg` marun/emas bertuliskan
-**Bank Best Invitation**. Nama contoh di dalam halaman tidak dipakai pada
+**Best-Invitation**. Nama contoh di dalam halaman tidak dipakai pada
 pratinjau tautan. Karena GitHub Pages statis dan crawler WhatsApp tidak
 menjalankan JavaScript, pratinjau WhatsApp memakai meta umum tersebut
 untuk semua undangan; teks WhatsApp yang dikirim pembuat tetap personal
