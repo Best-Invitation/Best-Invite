@@ -22,15 +22,33 @@ ramah HP dan komputer, bahasa Indonesia.
 3. Hasil edit tersimpan otomatis di browser pembuat. Gunakan **Unduh Simpanan
    JSON** untuk menyimpan hasil edit dan **Buka lagi simpanan JSON** untuk
    melanjutkannya.
-4. Bagikan tautan undangan; nama tamu per penerima lewat akhiran
-   `?to=Nama+Tamu`. Teks undangan WhatsApp siap salin tersedia di panel edit.
+4. **Bagikan undangan:** sesudah edit selesai, klik **Catat 1 Undangan
+   Selesai** sekali di panel Akun, Kuota & Donasi. Undangan tersimpan di
+   server, lalu tambahkan nama tamu di panel **Daftar Tamu & Kirim
+   Undangan**. Di sebelah tiap nama ada tombol **Kirim ke WhatsApp** dan
+   **Salin Link** — satu undangan yang sama untuk semua tamu, tinggal
+   ganti nama (`?inv=<id>&to=Nama+Tamu`), kuota tidak berkurang per tamu.
+   Bila isi diedit lagi, tekan **Perbarui Undangan Terbagikan** agar
+   tautan yang sudah terkirim menampilkan isi terbaru tanpa mengurangi
+   kuota lagi.
+
+Contoh pernikahan **Bang Best & Dek M** menampilkan animasi contoh
+(video dan poster tertanam sebagai data URI base64 di dalam
+`index.html`, tanpa berkas biner terpisah) di sampul dan foto contoh
+di galeri. Bila pembuat mengunggah/memasukkan foto
+sendiri, foto pembuat menggantikan contoh; jenis pesta lain tidak memakai
+video contoh ini.
 
 ## Fitur tamu
 
 Sampul nama tamu + tombol Buka Undangan, salam pembuka, kutipan/doa sesuai
 jenis pesta, profil, hitung mundur, detail acara 1 & 2 dengan tombol Google
-Maps, galeri foto, RSVP (diteruskan ke WhatsApp penyelenggara), Doa & Ucapan,
-amplop digital + kirim kado, dan penutup keluarga.
+Maps, galeri foto, RSVP (tersimpan ke server dan diteruskan ke WhatsApp
+penyelenggara bila nomornya diisi), Doa & Ucapan, amplop digital + kirim
+kado, dan penutup keluarga. Tautan `?inv=<id>&to=Nama+Tamu` membuka isi
+undangan pembuat dari server dalam mode tamu (tanpa tombol Edit Template);
+RSVP/ucapan tamu terhubung ke undangan itu. Nama dan nomor WhatsApp daftar
+tamu pembuat tidak ikut dibagikan ke penerima.
 
 ## Kuota & donasi
 
@@ -46,7 +64,13 @@ Backend ada di `apps-script-best-invitation.gs` dan memakai Google
 Spreadsheet **Database Best Invitation**. Fiturnya: daftar/masuk nama +
 WhatsApp + kata sandi (hash + salt, bukan plaintext), token sesi ter-hash
 dengan masa berlaku, kuota server, pencatatan undangan atomik dengan
-`LockService`, RSVP, ucapan, dan permintaan donasi.
+`LockService` (termasuk menyimpan isi undangan `data_json`, dipecah ke
+kolom `data_json`–`data_json_6` agar foto unggahan ikut terbagikan),
+action publik `get_invitation` untuk tamu membuka tautan `?inv=<id>`,
+`update_invitation` khusus pemilik untuk memperbarui undangan terbagikan
+tanpa mengurangi kuota, RSVP, ucapan, dan permintaan donasi. Data yang
+dibagikan melewati whitelist field: token, kata sandi, dan daftar tamu
+pembuat tidak pernah disimpan/dikembalikan.
 
 Cara deploy:
 

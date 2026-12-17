@@ -39,7 +39,8 @@ var SHEET_HEADERS = {
     'id_undangan', 'id_pengguna', 'jenis_pesta', 'judul', 'nama_utama',
     'nama_kedua', 'tanggal_acara', 'jam_acara', 'tempat', 'alamat',
     'tautan_maps', 'tautan_undangan', 'tema', 'status', 'tanggal_dibuat',
-    'tanggal_diubah', 'data_json'
+    'tanggal_diubah', 'data_json', 'data_json_2', 'data_json_3',
+    'data_json_4', 'data_json_5', 'data_json_6'
   ],
   Tamu_RSVP: [
     'id_rsvp', 'id_undangan', 'nama_tamu', 'whatsapp', 'jumlah_tamu',
@@ -125,6 +126,10 @@ function doPost(e) {
     if (action === 'me' || action === 'quota') return json_(me_(body));
     if (action === 'consume' || action === 'record_invitation') {
       return json_(consumeInvitation_(body));
+    }
+    if (action === 'get_invitation') return json_(getInvitation_(body));
+    if (action === 'update_invitation') {
+      return json_(updateInvitation_(body));
     }
     if (action === 'rsvp') return json_(createRsvp_(body));
     if (action === 'list_rsvp' || action === 'my_rsvps') return json_(listRsvps_(body));
@@ -396,8 +401,12 @@ function consumeInvitation_(body) {
       status: 'Selesai',
       tanggal_dibuat: now,
       tanggal_diubah: now,
-      data_json: cleanJson_(inv.data_json || inv.data || inv)
+      data_json: ''
     };
+    var dataPatch = invitationDataPatch_(inv.data || inv.state || inv);
+    Object.keys(dataPatch).forEach(function(key) {
+      invitation[key] = dataPatch[key];
+    });
     appendObject_('Undangan', invitation);
 
     var newUsed = quota.used + 1;
@@ -428,6 +437,197 @@ function consumeInvitation_(body) {
       message: quota.unlimited
         ? 'Satu undangan tercatat. Administrator: kuota tanpa batas.'
         : 'Satu undangan tercatat. Sisa kuota: ' + newQuota.remaining + '.'
+    };
+  });
+}
+
+
+/* ===== Bagikan undangan: data publik & pembaruan pemilik ===== */
+
+/**
+ * Whitelist field state undangan yang aman dibagikan ke tamu.
+ * Token, kata sandi, daftar tamu pembuat (nama+nomor WhatsApp tamu),
+ * dan field lain di luar daftar ini tidak pernah disimpan/dikembalikan.
+ */
+var INVITATION_DATA_FIELDS = [
+  'type', 'theme', 'font', 'guestName', 'coverTitle', 'mainName',
+  'secondName', 'profileTitle', 'mainInfo', 'secondInfo', 'salam',
+  'introText', 'quote', 'quoteSource', 'closingText', 'familyName',
+  'event1Title', 'event1Date', 'event1Time', 'event1End', 'event1Place',
+  'event1Address', 'event1Maps', 'event2Title', 'event2Date', 'event2Time',
+  'event2End', 'event2Place', 'event2Address', 'event2Maps', 'photoUrl',
+  'galleryUrls', 'musicUrl', 'whatsapp', 'bankName', 'accountNumber',
+  'accountName', 'giftAddress'
+];
+
+function sanitizeInvitationData_(raw) {
+  var data = {};
+  if (!raw || typeof raw !== 'object') return data;
+  INVITATION_DATA_FIELDS.forEach(function(key) {
+    if (typeof raw[key] === 'string') data[key] = cleanText_(raw[key], 4000);
+  });
+  ['showSecond', 'showEvent2'].forEach(function(key) {
+    if (typeof raw[key] === 'boolean') data[key] = raw[key];
+  });
+  if (raw.show && typeof raw.show === 'object') {
+    data.show = {};
+    ['quote', 'profile', 'countdown', 'event', 'gallery', 'rsvp', 'wishes',
+     'gift'].forEach(function(key) {
+      if (typeof raw.show[key] === 'boolean') data.show[key] = raw.show[key];
+    });
+  }
+  ['photoUrl', 'musicUrl', 'event1Maps', 'event2Maps'].forEach(function(key) {
+    if (data[key] && !/^https:\/\//i.test(data[key])) data[key] = '';
+  });
+  if (typeof raw.uploadedPhoto === 'string' &&
+      raw.uploadedPhoto.indexOf('data:image/') === 0) {
+    data.uploadedPhoto = raw.uploadedPhoto;
+  }
+  if (Array.isArray(raw.uploadedGallery)) {
+    data.uploadedGallery = raw.uploadedGallery.filter(function(item) {
+      return typeof item === 'string' &&
+        (item.indexOf('data:image/') === 0 || /^https:\/\//i.test(item));
+    }).slice(0, 12);
+  }
+  if (Array.isArray(raw.wishes)) {
+    data.wishes = raw.wishes.filter(function(w) {
+      return w && typeof w.name === 'string' &&
+        typeof w.message === 'string';
+    }).slice(0, 100).map(function(w) {
+      return {name: cleanText_(w.name, 80), message: cleanText_(w.message, 500)};
+    });
+  }
+  return data;
+}
+
+/**
+ * data_json dipecah ke beberapa kolom (batas sel spreadsheet 50.000
+ * karakter) agar foto unggahan pembuat tetap ikut terbagikan.
+ * Total maksimum 6 x 40.000 karakter; foto galeri paling belakang
+ * dikurangi dulu bila masih terlalu besar, JSON tidak pernah terpotong.
+ */
+function invitationDataPatch_(raw) {
+  var data = sanitizeInvitationData_(raw);
+  var text = JSON.stringify(data);
+  while (text.length > 240000 && data.uploadedGallery &&
+         data.uploadedGallery.length) {
+    data.uploadedGallery.pop();
+    text = JSON.stringify(data);
+  }
+  if (text.length > 240000 && data.uploadedPhoto) {
+    delete data.uploadedPhoto;
+    text = JSON.stringify(data);
+  }
+  if (text.length > 240000) {
+    delete data.wishes;
+    text = JSON.stringify(data).slice(0, 240000);
+    try { JSON.parse(text); } catch (e) { text = '{}'; }
+  }
+  var patch = {};
+  var columns = ['data_json', 'data_json_2', 'data_json_3', 'data_json_4',
+    'data_json_5', 'data_json_6'];
+  columns.forEach(function(column, index) {
+    patch[column] = text.slice(index * 40000, (index + 1) * 40000);
+  });
+  return patch;
+}
+
+function readInvitationData_(row) {
+  var text = ['data_json', 'data_json_2', 'data_json_3', 'data_json_4',
+    'data_json_5', 'data_json_6'].map(function(column) {
+    return String(row[column] || '');
+  }).join('');
+  var data = {};
+  try { data = JSON.parse(text || '{}'); } catch (e) { data = {}; }
+  return sanitizeInvitationData_(data);
+}
+
+function findInvitation_(id) {
+  id = String(id || '').trim();
+  if (!id) return null;
+  var table = readTable_('Undangan');
+  for (var i = 0; i < table.rows.length; i++) {
+    if (String(table.rows[i].id_undangan || '') === id) {
+      return {row: table.rows[i], rowNumber: table.rowNumbers[i]};
+    }
+  }
+  return null;
+}
+
+function invitationFields_(inv, existing) {
+  existing = existing || {};
+  function pick(key, alt, max) {
+    var value = inv[key] != null && inv[key] !== '' ? inv[key] : inv[alt];
+    if (value == null || value === '') value = existing[key];
+    return cleanText_(value, max);
+  }
+  return {
+    jenis_pesta: pick('jenis_pesta', 'type', 80),
+    judul: pick('judul', 'title', 200),
+    nama_utama: pick('nama_utama', 'mainName', 150),
+    nama_kedua: pick('nama_kedua', 'secondName', 150),
+    tanggal_acara: pick('tanggal_acara', 'event1Date', 40),
+    jam_acara: pick('jam_acara', 'event1Time', 40),
+    tempat: pick('tempat', 'event1Place', 200),
+    alamat: pick('alamat', 'event1Address', 500),
+    tautan_maps: safeHttps_(inv.tautan_maps || inv.event1Maps ||
+      existing.tautan_maps),
+    tautan_undangan: safeHttps_(inv.tautan_undangan || inv.url ||
+      existing.tautan_undangan),
+    tema: pick('tema', 'theme', 80)
+  };
+}
+
+/** Publik: tamu membuka tautan ?inv=<id>, tanpa login. */
+function getInvitation_(body) {
+  ensureWorkbook_();
+  var found = findInvitation_(body.id_undangan || body.invitationId ||
+    body.inv || body.id);
+  if (!found) {
+    return {ok: false, code: 'INVITATION_NOT_FOUND',
+      error: 'Undangan tidak ditemukan. Tautan mungkin salah atau undangan sudah dihapus.'};
+  }
+  var row = found.row;
+  return {
+    ok: true,
+    invitation: {
+      id: String(row.id_undangan || ''),
+      jenis_pesta: String(row.jenis_pesta || ''),
+      judul: String(row.judul || ''),
+      nama_utama: String(row.nama_utama || ''),
+      nama_kedua: String(row.nama_kedua || ''),
+      tanggal_acara: String(row.tanggal_acara || ''),
+      data: readInvitationData_(row)
+    }
+  };
+}
+
+/** Pemilik memperbarui undangan terbagikan tanpa mengurangi kuota lagi. */
+function updateInvitation_(body) {
+  return withLock_(function() {
+    ensureWorkbook_();
+    var auth = requireAuth_(body.token);
+    var found = findInvitation_(body.id_undangan || body.invitationId ||
+      body.inv || body.id);
+    if (!found) throw new Error('Undangan tidak ditemukan.');
+    var isOwner = String(found.row.id_pengguna || '') ===
+      String(auth.row.id_pengguna || '');
+    if (!isOwner && !isAdmin_(auth.row)) {
+      throw new Error('Hanya pemilik undangan yang bisa memperbaruinya.');
+    }
+    var inv = body.invitation || {};
+    var patch = invitationFields_(inv, found.row);
+    var dataPatch = invitationDataPatch_(inv.data || inv.state || inv);
+    Object.keys(dataPatch).forEach(function(key) {
+      patch[key] = dataPatch[key];
+    });
+    patch.tanggal_diubah = new Date();
+    updateObject_('Undangan', found.rowNumber, patch);
+    return {
+      ok: true,
+      invitationId: String(found.row.id_undangan || ''),
+      quota: quotaForUser_(auth.row),
+      message: 'Undangan terbagikan diperbarui. Tautan tamu yang sudah terkirim langsung menampilkan isi terbaru, kuota tidak berkurang.'
     };
   });
 }
