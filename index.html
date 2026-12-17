@@ -314,7 +314,7 @@ body.editing .editor{transform:translateX(0)}
    URL eksternal hanya diterima bila https. */
 var LS_STATE = 'bestInvitationStateV1';
 var LS_QUOTA = 'bestInvitationQuotaV1';
-var FREE_QUOTA = 30;
+var FREE_QUOTA = 15;
 
 var TYPES = {
   pernikahan: 'Pernikahan', ulangtahun: 'Ulang Tahun', khitanan: 'Khitanan',
@@ -844,7 +844,7 @@ function quotaBox(){
   btn.addEventListener('click', function(){
     quota += 1; saveQuota(); renderQuota();
     toast(quota > FREE_QUOTA
-      ? 'Kuota gratis 30 undangan sudah terlewati. Mohon donasi ke Bank Best ya.'
+      ? 'Kuota gratis 15 undangan sudah terlewati. Mohon donasi ke Bank Best ya.'
       : 'Tercatat. Sisa kuota gratis: ' + Math.max(0, FREE_QUOTA - quota) + ' undangan.');
   });
   box.appendChild(btn);
@@ -852,7 +852,7 @@ function quotaBox(){
   donate.id = 'donateBox';
   donate.style.marginTop = '14px';
   donate.appendChild(el('h3', null, 'Donasi ke Bank Best'));
-  donate.appendChild(el('p', null, 'Terima kasih sudah memakai Best Invitation lebih dari 30 undangan. Mohon donasi Rp100.000 untuk 1–30 undangan tambahan, berlaku kelipatan, ke Bank Best melalui kanal Support Bank Best berikut:'));
+  donate.appendChild(el('p', null, 'Terima kasih sudah memakai Best Invitation lebih dari 15 undangan. Mohon donasi Rp100.000 untuk 1–30 undangan tambahan, berlaku kelipatan, ke Bank Best melalui kanal Support Bank Best berikut:'));
   var qrisRow = el('div','copy-row');
   var qrisInfo = el('div');
   qrisInfo.appendChild(el('small', null, 'QRIS ShopeePay'));
@@ -877,15 +877,15 @@ function quotaBox(){
     row.appendChild(copy);
     donate.appendChild(row);
   });
-  var waNote = el('p', null, 'Sesudah donasi, kirim bukti donasi lewat WhatsApp ke Bang Best untuk persetujuan undangan ke-31 dan seterusnya. Lampirkan foto/screenshot bukti transfer di WhatsApp.');
+  var waNote = el('p', null, 'Sesudah donasi, kirim bukti donasi lewat WhatsApp ke Bang Best untuk persetujuan undangan ke-16 dan seterusnya. Lampirkan foto/screenshot bukti transfer di WhatsApp.');
   donate.appendChild(waNote);
   var waBtn = el('a','btn small','Kirim Bukti Donasi via WhatsApp');
-  waBtn.href = 'https://wa.me/6282388494114?text=' + encodeURIComponent('Halo Bang Best, saya pembuat undangan di Best Invitation. Saya sudah membuat lebih dari 30 undangan dan sudah berdonasi ke Bank Best. Berikut saya lampirkan bukti donasinya. Mohon persetujuan untuk undangan ke-31 dan seterusnya. Nama: ... Nominal donasi: Rp100.000 untuk 1-30 undangan tambahan (berlaku kelipatan). Kanal: QRIS/E-Wallet ShopeePay/BSI');
+  waBtn.href = 'https://wa.me/6282388494114?text=' + encodeURIComponent('Halo Bang Best, saya pembuat undangan di Best Invitation. Saya sudah membuat lebih dari 15 undangan dan sudah berdonasi ke Bank Best. Berikut saya lampirkan bukti donasinya. Mohon persetujuan untuk undangan ke-16 dan seterusnya. Nama: ... Nominal donasi: Rp100.000 untuk 1-30 undangan tambahan (berlaku kelipatan). Kanal: QRIS/E-Wallet ShopeePay/BSI');
   waBtn.target = '_blank'; waBtn.rel = 'noopener noreferrer';
   waBtn.style.display = 'block'; waBtn.style.textAlign = 'center'; waBtn.style.marginTop = '10px';
   donate.appendChild(waBtn);
   box.appendChild(donate);
-  var note = el('p','note','30 undangan pertama gratis. Undangan tambahan Rp100.000 per 1–30 undangan, berlaku kelipatan, menunggu donasi dan persetujuan Bang Best lewat bukti WhatsApp. Hitungan ini tersimpan di browser pembuat sebagai pengingat kejujuran, bukan kunci mutlak.');
+  var note = el('p','note','15 undangan pertama gratis. Undangan tambahan Rp100.000 per 1–30 undangan, berlaku kelipatan, menunggu donasi dan persetujuan Bang Best lewat bukti WhatsApp. Hitungan ini tersimpan di browser pembuat sebagai pengingat kejujuran, bukan kunci mutlak.');
   box.appendChild(note);
   return box;
 }
