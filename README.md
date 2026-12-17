@@ -11,7 +11,9 @@ ramah HP dan komputer, bahasa Indonesia.
 
 ## Cara pakai
 
-1. Buka halaman, tekan **Edit Template**.
+1. Buka halaman, tekan **Edit Template**. Panel **Akun, Kuota & Donasi**
+   berada paling atas (panel **Administrator** tepat sesudahnya untuk admin),
+   lalu **Jenis Pesta & Tampilan**.
 2. Pilih jenis pesta — contoh nama, teks, acara, doa, dan tema menyesuaikan,
    lalu tetap bebas diedit: tema warna, gaya huruf, tampil/sembunyi bagian,
    musik (URL audio https), semua teks/nama/orang tua, tanggal/jam/tempat/

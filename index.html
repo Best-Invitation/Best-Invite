@@ -708,6 +708,8 @@ setInterval(updateCountdown, 1000);
 /* ===== Panel Edit ===== */
 var F = function(key,label,type,extra){ return Object.assign({key:key,label:label,type:type||'text'}, extra||{}); };
 var GROUPS = [
+  {title:'Akun, Kuota & Donasi', quota:true, fields:[]},
+  {title:'Administrator', admin:true, fields:[]},
   {title:'Jenis Pesta & Tampilan', fields:[
     F('type','Jenis pesta','select',{options:TYPES}),
     F('theme','Tema warna','swatches'),
@@ -715,8 +717,6 @@ var GROUPS = [
     F('guestName','Nama tamu bawaan (bisa diganti lewat ?to=Nama+Tamu)'),
     F('coverTitle','Tulisan kecil di sampul')
   ]},
-  {title:'Akun, Kuota & Donasi', quota:true, fields:[]},
-  {title:'Administrator', admin:true, fields:[]},
   {title:'Tamu & Konfirmasi Kehadiran', guests:true, fields:[]},
   {title:'Teks Pembuka & Penutup', fields:[
     F('salam','Salam pembuka'),
