@@ -40,7 +40,7 @@ var SHEET_HEADERS = {
     'nama_kedua', 'tanggal_acara', 'jam_acara', 'tempat', 'alamat',
     'tautan_maps', 'tautan_undangan', 'tema', 'status', 'tanggal_dibuat',
     'tanggal_diubah', 'data_json', 'data_json_2', 'data_json_3',
-    'data_json_4', 'data_json_5', 'data_json_6'
+    'data_json_4', 'data_json_5', 'data_json_6', 'slug'
   ],
   Tamu_RSVP: [
     'id_rsvp', 'id_undangan', 'nama_tamu', 'whatsapp', 'jumlah_tamu',
@@ -66,7 +66,9 @@ function setupBestInvitation() {
   try {
     ensureWorkbook_();
     ensureSettings_();
-    return 'Best Invitation backend siap.';
+    var filled = backfillInvitationSlugs_();
+    return 'Best Invitation backend siap.' +
+      (filled ? ' ' + filled + ' undangan lama diberi nama tautan cantik.' : '');
   } finally {
     lock.releaseLock();
   }
@@ -383,21 +385,27 @@ function consumeInvitation_(body) {
     }
 
     var inv = body.invitation || {};
+    var mainName = cleanText_(inv.nama_utama || inv.mainName, 150);
+    var secondName = cleanText_(inv.nama_kedua || inv.secondName, 150);
+    // Nama tautan cantik: pilihan pembuat harus valid & belum dipakai;
+    // kosong berarti dibuat otomatis dari nama, bentrok ditambah angka.
+    var slug = resolveNewSlug_(inv.slug || body.slug, mainName, secondName);
     var now = new Date();
     var invitation = {
       id_undangan: Utilities.getUuid(),
       id_pengguna: auth.row.id_pengguna,
       jenis_pesta: cleanText_(inv.jenis_pesta || inv.type, 80),
       judul: cleanText_(inv.judul || inv.title, 200),
-      nama_utama: cleanText_(inv.nama_utama || inv.mainName, 150),
-      nama_kedua: cleanText_(inv.nama_kedua || inv.secondName, 150),
+      nama_utama: mainName,
+      nama_kedua: secondName,
       tanggal_acara: cleanText_(inv.tanggal_acara || inv.event1Date, 40),
       jam_acara: cleanText_(inv.jam_acara || inv.event1Time, 40),
       tempat: cleanText_(inv.tempat || inv.event1Place, 200),
       alamat: cleanText_(inv.alamat || inv.event1Address, 500),
       tautan_maps: safeHttps_(inv.tautan_maps || inv.event1Maps),
-      tautan_undangan: safeHttps_(inv.tautan_undangan || inv.url),
+      tautan_undangan: prettyShareUrl_(slug),
       tema: cleanText_(inv.tema || inv.theme, 80),
+      slug: slug,
       status: 'Selesai',
       tanggal_dibuat: now,
       tanggal_diubah: now,
@@ -433,6 +441,8 @@ function consumeInvitation_(body) {
     return {
       ok: true,
       invitationId: invitation.id_undangan,
+      slug: slug,
+      shareUrl: prettyShareUrl_(slug),
       quota: newQuota,
       message: quota.unlimited
         ? 'Satu undangan tercatat. Administrator: kuota tanpa batas.'
@@ -578,20 +588,129 @@ function invitationFields_(inv, existing) {
   };
 }
 
-/** Publik: tamu membuka tautan ?inv=<id>, tanpa login. */
+/* ===== Nama tautan cantik (slug) =====
+ * Tautan bagikan: https://best-invitation.github.io/Best-Invite/?u=<slug>
+ * Query ?u= selalu membuka index.html GitHub Pages (tidak 404 seperti
+ * path folder dinamis). Slug unik di tab Undangan.
+ */
+var SHARE_BASE_URL = 'https://best-invitation.github.io/Best-Invite/';
+var RESERVED_SLUGS = ['admin', 'administrator', 'api', 'login', 'daftar',
+  'masuk', 'best-invitation', 'undangan', 'index', 'edit', 'rsvp'];
+
+function prettyShareUrl_(slug) {
+  return SHARE_BASE_URL + '?u=' + encodeURIComponent(slug);
+}
+
+function slugify_(text) {
+  var slug = String(text == null ? '' : text)
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase().replace(/&/g, ' ')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 60).replace(/-+$/g, '');
+  return slug;
+}
+
+function isValidSlug_(slug) {
+  return /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) &&
+    slug.length >= 3 && slug.length <= 60;
+}
+
+function takenSlugs_(excludeId) {
+  var taken = {};
+  RESERVED_SLUGS.forEach(function(slug) { taken[slug] = true; });
+  readTable_('Undangan').rows.forEach(function(row) {
+    var slug = String(row.slug || '').trim().toLowerCase();
+    if (slug && String(row.id_undangan || '') !== String(excludeId || '')) {
+      taken[slug] = true;
+    }
+  });
+  return taken;
+}
+
+function uniqueSlug_(base, excludeId) {
+  base = slugify_(base) || 'undangan';
+  var taken = takenSlugs_(excludeId);
+  if (!taken[base]) return base;
+  for (var n = 2; n < 10000; n++) {
+    var suffix = '-' + n;
+    var candidate = base.slice(0, 60 - suffix.length).replace(/-+$/g, '') +
+      suffix;
+    if (!taken[candidate]) return candidate;
+  }
+  return base + '-' + Date.now();
+}
+
+/** Slug undangan baru: pilihan pembuat divalidasi, kosong = otomatis. */
+function resolveNewSlug_(requested, mainName, secondName) {
+  var custom = String(requested == null ? '' : requested).trim().toLowerCase();
+  if (custom) {
+    if (!isValidSlug_(custom)) {
+      throw new Error('Nama tautan hanya boleh huruf kecil, angka, dan ' +
+        'strip, 3-60 karakter. Contoh: bang-best-dek-m');
+    }
+    if (takenSlugs_('')[custom]) {
+      throw new Error('Nama tautan "' + custom + '" sudah dipakai. ' +
+        'Pilih nama tautan lain ya.');
+    }
+    return custom;
+  }
+  return uniqueSlug_([mainName, secondName].filter(Boolean).join(' '), '');
+}
+
+function findInvitationBySlug_(slug) {
+  slug = String(slug || '').trim().toLowerCase();
+  if (!slug) return null;
+  var table = readTable_('Undangan');
+  for (var i = 0; i < table.rows.length; i++) {
+    if (String(table.rows[i].slug || '').trim().toLowerCase() === slug) {
+      return {row: table.rows[i], rowNumber: table.rowNumbers[i]};
+    }
+  }
+  return null;
+}
+
+/** Cari undangan dari slug (?u=) atau id lama (?inv=). */
+function resolveInvitation_(body) {
+  var slug = body.slug || body.u;
+  if (slug) return findInvitationBySlug_(slug);
+  return findInvitation_(body.id_undangan || body.invitationId ||
+    body.inv || body.id);
+}
+
+/** Undangan lama tanpa slug diberi slug unik saat setup dijalankan. */
+function backfillInvitationSlugs_() {
+  var table = readTable_('Undangan');
+  var filled = 0;
+  table.rows.forEach(function(row, index) {
+    if (String(row.slug || '').trim()) return;
+    var slug = uniqueSlug_(
+      [row.nama_utama, row.nama_kedua].filter(Boolean).join(' ') ||
+      row.judul || 'undangan', row.id_undangan);
+    updateObject_('Undangan', table.rowNumbers[index], {
+      slug: slug,
+      tautan_undangan: prettyShareUrl_(slug)
+    });
+    row.slug = slug;
+    filled += 1;
+  });
+  return filled;
+}
+
+/** Publik: tamu membuka tautan ?u=<slug> (atau ?inv=<id> lama), tanpa login. */
 function getInvitation_(body) {
   ensureWorkbook_();
-  var found = findInvitation_(body.id_undangan || body.invitationId ||
-    body.inv || body.id);
+  var found = resolveInvitation_(body);
   if (!found) {
     return {ok: false, code: 'INVITATION_NOT_FOUND',
-      error: 'Undangan tidak ditemukan. Tautan mungkin salah atau undangan sudah dihapus.'};
+      error: 'Undangan tidak ditemukan. Tautan mungkin salah ketik atau undangan sudah dihapus. Periksa lagi nama tautannya ya.'};
   }
   var row = found.row;
   return {
     ok: true,
     invitation: {
       id: String(row.id_undangan || ''),
+      slug: String(row.slug || ''),
       jenis_pesta: String(row.jenis_pesta || ''),
       judul: String(row.judul || ''),
       nama_utama: String(row.nama_utama || ''),
@@ -607,8 +726,7 @@ function updateInvitation_(body) {
   return withLock_(function() {
     ensureWorkbook_();
     var auth = requireAuth_(body.token);
-    var found = findInvitation_(body.id_undangan || body.invitationId ||
-      body.inv || body.id);
+    var found = resolveInvitation_(body);
     if (!found) throw new Error('Undangan tidak ditemukan.');
     var isOwner = String(found.row.id_pengguna || '') ===
       String(auth.row.id_pengguna || '');
@@ -621,11 +739,37 @@ function updateInvitation_(body) {
     Object.keys(dataPatch).forEach(function(key) {
       patch[key] = dataPatch[key];
     });
+    // Nama tautan: diubah bila pembuat mengisi nama baru (harus valid &
+    // belum dipakai undangan lain); undangan lama tanpa slug otomatis
+    // diberi slug cantik dari nama.
+    var requestedSlug = String(inv.slug == null ? '' : inv.slug)
+      .trim().toLowerCase();
+    var currentSlug = String(found.row.slug || '').trim().toLowerCase();
+    var finalSlug = currentSlug;
+    if (requestedSlug && requestedSlug !== currentSlug) {
+      if (!isValidSlug_(requestedSlug)) {
+        throw new Error('Nama tautan hanya boleh huruf kecil, angka, dan ' +
+          'strip, 3-60 karakter. Contoh: bang-best-dek-m');
+      }
+      if (takenSlugs_(found.row.id_undangan)[requestedSlug]) {
+        throw new Error('Nama tautan "' + requestedSlug + '" sudah dipakai. ' +
+          'Pilih nama tautan lain ya.');
+      }
+      finalSlug = requestedSlug;
+    } else if (!currentSlug) {
+      finalSlug = uniqueSlug_(
+        [patch.nama_utama, patch.nama_kedua].filter(Boolean).join(' ') ||
+        'undangan', found.row.id_undangan);
+    }
+    patch.slug = finalSlug;
+    patch.tautan_undangan = prettyShareUrl_(finalSlug);
     patch.tanggal_diubah = new Date();
     updateObject_('Undangan', found.rowNumber, patch);
     return {
       ok: true,
       invitationId: String(found.row.id_undangan || ''),
+      slug: finalSlug,
+      shareUrl: prettyShareUrl_(finalSlug),
       quota: quotaForUser_(auth.row),
       message: 'Undangan terbagikan diperbarui. Tautan tamu yang sudah terkirim langsung menampilkan isi terbaru, kuota tidak berkurang.'
     };
@@ -876,6 +1020,7 @@ function adminDashboard_(body) {
           judul: String(row.judul || ''),
           nama_utama: String(row.nama_utama || ''),
           nama_kedua: String(row.nama_kedua || ''),
+          slug: String(row.slug || ''),
           tanggal_acara: String(row.tanggal_acara || ''),
           status: String(row.status || ''),
           tanggal_dibuat: created ? created.toISOString() : ''

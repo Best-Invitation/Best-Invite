@@ -3,8 +3,20 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Bang Best &amp; Dek M — Best Invitation, Bikin Event Spesial Terindah</title>
-<meta name="description" content="Best Invitation (Bikin Event Spesial Terindah): template undangan digital yang bisa diedit untuk pernikahan, ulang tahun, khitanan, aqiqah, lamaran, syukuran, dan pesta lainnya.">
+<title>Bank Best Invitation — Bikin Event Spesial Terindah</title>
+<meta name="description" content="Undangan digital untuk semua pesta—pernikahan, ulang tahun, khitanan, aqiqah, lamaran, syukuran, dan acara lainnya. 15 undangan pertama gratis.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Bank Best Invitation">
+<meta property="og:title" content="Bank Best Invitation — Bikin Event Spesial Terindah">
+<meta property="og:description" content="Undangan digital untuk semua pesta—pernikahan, ulang tahun, khitanan, aqiqah, lamaran, syukuran, dan acara lainnya. 15 undangan pertama gratis.">
+<meta property="og:url" content="https://best-invitation.github.io/Best-Invite/">
+<meta property="og:image" content="https://best-invitation.github.io/Best-Invite/og-cover.svg">
+<meta property="og:image:alt" content="Bank Best Invitation — Bikin Event Spesial Terindah">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Bank Best Invitation — Bikin Event Spesial Terindah">
+<meta name="twitter:description" content="Undangan digital untuk semua pesta—pernikahan, ulang tahun, khitanan, aqiqah, lamaran, syukuran, dan acara lainnya. 15 undangan pertama gratis.">
+<meta name="twitter:image" content="https://best-invitation.github.io/Best-Invite/og-cover.svg">
+<meta name="twitter:image:alt" content="Bank Best Invitation — Bikin Event Spesial Terindah">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Great+Vibes&family=Playfair+Display:wght@500;700&family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -387,7 +399,8 @@ var BASE = {
   photoUrl:'', galleryUrls:'', musicUrl:'', whatsapp:'',
   bankName:'Bank / E-Wallet', accountNumber:'0000000000', accountName:'a.n. Nama Penerima',
   giftAddress:'Alamat penerima kado',
-  uploadedPhoto:'', uploadedGallery:[], wishes:[], invitationId:'', guestList:[],
+  uploadedPhoto:'', uploadedGallery:[], wishes:[], invitationId:'',
+  invitationSlug:'', customSlug:'', guestList:[],
   showSecond:true, showEvent2:true,
   show:{quote:true,profile:true,countdown:true,event:true,gallery:true,rsvp:true,wishes:true,gift:true}
 };
@@ -677,14 +690,42 @@ function invitationIdFromUrl(){
     return (new URLSearchParams(location.search).get('inv') || '').slice(0,80);
   }catch(e){ return ''; }
 }
+function invitationSlugFromUrl(){
+  try{
+    return (new URLSearchParams(location.search).get('u') || '')
+      .trim().toLowerCase().slice(0,80);
+  }catch(e){ return ''; }
+}
+function slugifyClient(text){
+  var slug = String(text == null ? '' : text)
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase().replace(/&/g, ' ')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '').slice(0,60).replace(/-+$/g, '');
+  return slug || 'undangan';
+}
+function autoSlug(){
+  return slugifyClient([state.mainName,
+    state.showSecond ? state.secondName : ''].filter(Boolean).join(' '));
+}
+function isValidSlug(slug){
+  return /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) &&
+    slug.length >= 3 && slug.length <= 60;
+}
 function isExampleWedding(){
   return state.type === 'pernikahan' && state.mainName === 'Bang Best' &&
     state.secondName === 'Dek M' && !state.uploadedPhoto && !state.photoUrl;
 }
 function personalLink(guestName){
+  /* Tautan cantik ?u=<slug> (query, selalu membuka halaman ini, tidak
+     404). Tautan lama ?inv=<id> hanya cadangan undangan lama yang
+     slug-nya belum diketahui browser ini. */
+  var to = '&to=' + encodeURIComponent(guestName || 'Tamu Undangan')
+    .replace(/%20/g,'+');
+  if(state.invitationSlug)
+    return SHARE_BASE_URL + '?u=' + encodeURIComponent(state.invitationSlug) + to;
   if(!state.invitationId) return '';
-  return SHARE_BASE_URL + '?inv=' + encodeURIComponent(state.invitationId) +
-    '&to=' + encodeURIComponent(guestName || 'Tamu Undangan').replace(/%20/g,'+');
+  return SHARE_BASE_URL + '?inv=' + encodeURIComponent(state.invitationId) + to;
 }
 function normalizeWaNumber(value){
   var digits = String(value || '').replace(/\D/g,'');
@@ -696,10 +737,12 @@ function inviteTextFor(guestName){
   return state.salam + '\n\n' +
     'Kepada Yth.\nBapak/Ibu/Saudara/i ' + (guestName || 'Tamu Undangan') + '\nDi tempat\n\n' +
     'Tanpa mengurangi rasa hormat, kami mengundang Bapak/Ibu/Saudara/i untuk hadir dalam acara ' +
-    TYPES[state.type] + ' ' + names + ' pada ' + fmtDate(state.event1Date) +
-    (state.event1Time ? ' pukul ' + fmtTime(state.event1Time) + ' WIB' : '') +
-    (state.event1Place ? ' di ' + state.event1Place : '') + '.\n\n' +
-    'Undangan lengkap dapat dibuka di:\n' + personalLink(guestName) + '\n\n' +
+    TYPES[state.type] + ' ' + names + '.\n\n' +
+    'Hari/Tanggal: ' + fmtDate(state.event1Date) + '\n' +
+    (state.event1Time ? 'Pukul: ' + fmtTime(state.event1Time) +
+      (state.event1End ? ' – ' + fmtTime(state.event1End) : '') + ' WIB\n' : '') +
+    (state.event1Place ? 'Tempat: ' + state.event1Place + '\n' : '') +
+    '\nUndangan lengkap dapat dibuka di:\n' + personalLink(guestName) + '\n\n' +
     'Merupakan kehormatan bagi kami apabila Bapak/Ibu/Saudara/i berkenan hadir dan memberikan doa restu. Terima kasih.\n\n' +
     state.familyName;
 }
@@ -733,11 +776,37 @@ function fitScriptNames(){
 window.addEventListener('resize', fitScriptNames);
 if(document.fonts && document.fonts.ready) document.fonts.ready.then(fitScriptNames);
 
+function setMeta(selector, attr, value){
+  var el = document.querySelector(selector);
+  if(el) el.setAttribute(attr, value);
+}
+function updateShareMeta(){
+  /* Pratinjau tautan selalu memakai nama umum Bank Best Invitation,
+     bukan nama pada contoh/undangan yang sedang tampil. Meta statis
+     di <head> juga dipakai crawler yang tidak menjalankan JavaScript. */
+  var title = 'Bank Best Invitation — Bikin Event Spesial Terindah';
+  var desc = 'Undangan digital untuk semua pesta—pernikahan, ulang tahun, ' +
+    'khitanan, aqiqah, lamaran, syukuran, dan acara lainnya. ' +
+    '15 undangan pertama gratis.';
+  setMeta('meta[name="description"]', 'content', desc);
+  setMeta('meta[property="og:site_name"]', 'content', 'Bank Best Invitation');
+  setMeta('meta[property="og:title"]', 'content', title);
+  setMeta('meta[property="og:description"]', 'content', desc);
+  setMeta('meta[property="og:image:alt"]', 'content', title);
+  setMeta('meta[name="twitter:title"]', 'content', title);
+  setMeta('meta[name="twitter:description"]', 'content', desc);
+  setMeta('meta[name="twitter:image:alt"]', 'content', title);
+  if(state.invitationSlug)
+    setMeta('meta[property="og:url"]', 'content',
+      SHARE_BASE_URL + '?u=' + encodeURIComponent(state.invitationSlug));
+}
 function render(){
   document.documentElement.setAttribute('data-theme', state.theme);
   document.documentElement.setAttribute('data-font', state.font);
-  document.title = 'Best Invitation — ' + (state.mainName || 'Undangan') +
+  var namesTitle = (state.mainName || 'Undangan') +
     (state.showSecond && state.secondName ? ' & ' + state.secondName : '');
+  document.title = 'Undangan ' + namesTitle + ' — Best Invitation';
+  updateShareMeta();
   document.querySelectorAll('[data-out]').forEach(function(el){
     var k = el.getAttribute('data-out');
     el.textContent = state[k] || '';
@@ -770,6 +839,9 @@ function render(){
     el.classList.toggle('hidden', state.show[el.getAttribute('data-section')] === false);
   });
   renderGallery(); renderWishes(); updateCountdown();
+  var slugInput = document.getElementById('slugInput');
+  if(slugInput && document.activeElement !== slugInput)
+    slugInput.placeholder = autoSlug();
 }
 function renderGallery(){
   var grid = document.getElementById('galleryGrid');
@@ -1324,6 +1396,8 @@ function invitationDataForShare(){
   var data = clone(state);
   delete data.guestList;      /* nama+nomor tamu pembuat tidak dibagikan */
   delete data.invitationId;
+  delete data.invitationSlug;
+  delete data.customSlug;
   return data;
 }
 function invitationPayload(){
@@ -1338,9 +1412,25 @@ function invitationPayload(){
     alamat:state.event1Address,
     tautan_maps:state.event1Maps,
     tautan_undangan:SHARE_BASE_URL,
+    slug:(state.customSlug || '').trim().toLowerCase(),
     tema:state.theme,
     data:invitationDataForShare()
   };
+}
+function slugInputValid(){
+  var slug = (state.customSlug || '').trim().toLowerCase();
+  if(slug && !isValidSlug(slug)){
+    toast('Nama tautan hanya boleh huruf kecil, angka, dan strip, ' +
+      '3-60 karakter. Contoh: bang-best-dek-m');
+    return false;
+  }
+  return true;
+}
+function applySlugResponse(data){
+  if(data && data.slug){
+    state.invitationSlug = data.slug;
+    state.customSlug = data.slug;
+  }
 }
 function consumeQuota(btn){
   if(!apiConfigured()){
@@ -1356,6 +1446,7 @@ function consumeQuota(btn){
     if(wa) wa.focus();
     return;
   }
+  if(!slugInputValid()) return;
   btn.disabled = true;
   apiCall('consume', {invitation:invitationPayload()}).then(function(data){
     if(data.quota) serverQuota = data.quota;
@@ -1364,6 +1455,7 @@ function consumeQuota(btn){
       throw new Error(data.error || 'Kuota tidak bisa dipakai.');
     }
     state.invitationId = data.invitationId || '';
+    applySlugResponse(data);
     save(); renderQuota(); renderSendGuests(); renderShareBox();
     toast((data.message || 'Satu undangan tercatat di server.') +
       ' Sekarang bagikan lewat panel Daftar Tamu & Kirim Undangan.');
@@ -1434,11 +1526,14 @@ function updateSharedInvitation(btn){
     return;
   }
   if(!authToken){ toast('Masuk dulu sebagai pemilik undangan.'); return; }
+  if(!slugInputValid()) return;
   if(btn) btn.disabled = true;
   apiCall('update_invitation', {
     invitationId:state.invitationId, invitation:invitationPayload()
   }).then(function(data){
     if(!data.ok) throw new Error(data.error || 'Gagal memperbarui undangan.');
+    applySlugResponse(data);
+    save();
     if(data.quota) serverQuota = data.quota;
     renderQuota(); renderSendGuests(); renderShareBox();
     toast(data.message || 'Undangan terbagikan diperbarui.');
@@ -1458,6 +1553,42 @@ function renderSendGuests(){
   box.appendChild(el('p','note',
     'Satu undangan tercatat dipakai untuk semua tamu, tinggal ganti nama. ' +
     'Mengirim ke banyak tamu tidak mengurangi kuota per tamu.'));
+  /* Nama tautan cantik: ?u=bang-best-dek-m (bukan id panjang, tidak 404) */
+  var slugLabel = el('label');
+  slugLabel.appendChild(el('span', null, 'Nama tautan cantik undangan'));
+  var slugInput = el('input'); slugInput.type = 'text';
+  slugInput.id = 'slugInput'; slugInput.maxLength = 60;
+  slugInput.autocomplete = 'off'; slugInput.spellcheck = false;
+  slugInput.placeholder = autoSlug();
+  slugInput.value = state.customSlug || state.invitationSlug || '';
+  slugLabel.appendChild(slugInput); box.appendChild(slugLabel);
+  var slugPreview = el('p','note');
+  function showSlugPreview(){
+    var shown = (slugInput.value || '').trim().toLowerCase() ||
+      state.invitationSlug || autoSlug();
+    slugPreview.textContent = 'Tautan tamu: ' + SHARE_BASE_URL +
+      '?u=' + shown + '&to=Nama+Tamu' +
+      (state.invitationId && shown !== state.invitationSlug
+        ? ' (tekan Simpan Nama Tautan agar aktif)' : '');
+  }
+  showSlugPreview();
+  box.appendChild(slugPreview);
+  box.appendChild(el('p','note',
+    'Kosongkan agar dibuat otomatis dari nama, contoh bang-best-dek-m. ' +
+    'Hanya huruf kecil, angka, dan strip. Bila nama sudah dipakai ' +
+    'undangan lain, server memberi tahu agar memilih nama lain.'));
+  slugInput.addEventListener('input', function(){
+    state.customSlug = slugInput.value.trim().toLowerCase();
+    save(); showSlugPreview();
+  });
+  if(state.invitationId){
+    var slugBtn = el('button','btn small ghost','Simpan Nama Tautan');
+    slugBtn.type = 'button'; slugBtn.style.width = '100%';
+    slugBtn.addEventListener('click', function(){
+      updateSharedInvitation(slugBtn);
+    });
+    box.appendChild(slugBtn);
+  }
   if(!state.invitationId){
     box.appendChild(el('div','auth-status',
       'Undangan belum dicatat. Klik “Catat 1 Undangan Selesai” sekali di ' +
@@ -1765,6 +1896,8 @@ function buildActions(fs){
     '2) Klik “Catat 1 Undangan Selesai” sekali di panel Akun, Kuota & Donasi. ' +
     '3) Tambahkan nama tamu di panel Daftar Tamu & Kirim Undangan. ' +
     '4) Di sebelah tiap nama, tekan Kirim ke WhatsApp atau Salin Link. ' +
+    'Tautannya cantik memakai nama undangan, contoh ' +
+    '?u=bang-best-dek-m&to=Nama+Tamu. ' +
     'Satu undangan yang sama dipakai semua tamu, tinggal ganti nama, ' +
     'kuota tidak berkurang per tamu.'));
   var share = el('div','guest-tools');
@@ -1915,8 +2048,9 @@ document.getElementById('copyGift').addEventListener('click', function(){
 });
 
 function loadSharedInvitation(){
+  var slug = invitationSlugFromUrl();
   var invId = invitationIdFromUrl();
-  if(!invId) return;
+  if(!slug && !invId) return;
   guestMode = true;
   document.getElementById('editToggle').classList.add('hidden');
   document.getElementById('previewBtn').classList.add('hidden');
@@ -1927,13 +2061,17 @@ function loadSharedInvitation(){
     showGuestNotice('Undangan ini belum bisa dimuat karena server belum tersambung. Yang tampil contoh bawaan.');
     return;
   }
-  apiCall('get_invitation', {invitationId:invId, token:''}).then(function(data){
+  apiCall('get_invitation', slug
+    ? {slug:slug, token:''}
+    : {invitationId:invId, token:''}).then(function(data){
     if(!data.ok || !data.invitation || !data.invitation.data){
       throw new Error(data.error || 'Undangan tidak ditemukan.');
     }
     var keepGuestList = state.guestList;
     state = sanitize(data.invitation.data);
     state.invitationId = data.invitation.id || invId;
+    state.invitationSlug = data.invitation.slug || slug || '';
+    state.customSlug = state.invitationSlug;
     state.guestList = keepGuestList || [];
     var guestName = guestFromUrl();
     if(guestName){
@@ -1942,6 +2080,8 @@ function loadSharedInvitation(){
     }
     render();
   }).catch(function(err){
+    /* Slug salah tidak menjadi halaman 404: pesan jujur di halaman ini
+       dan contoh bawaan tetap tampil. */
     showGuestNotice((err.message || 'Undangan tidak ditemukan.') +
       ' Yang tampil di bawah ini contoh bawaan Best Invitation.');
     render();

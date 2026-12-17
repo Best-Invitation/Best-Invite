@@ -29,7 +29,16 @@ ramah HP dan komputer, bahasa Indonesia.
    server, lalu tambahkan nama tamu di panel **Daftar Tamu & Kirim
    Undangan**. Di sebelah tiap nama ada tombol **Kirim ke WhatsApp** dan
    **Salin Link** — satu undangan yang sama untuk semua tamu, tinggal
-   ganti nama (`?inv=<id>&to=Nama+Tamu`), kuota tidak berkurang per tamu.
+   ganti nama, kuota tidak berkurang per tamu. Tautannya cantik memakai
+   nama undangan: `https://best-invitation.github.io/Best-Invite/?u=bang-best-dek-m&to=Nama+Tamu`
+   (query `?u=`, bukan path folder, jadi membuka tautan tidak pernah
+   404; slug salah menampilkan pesan jujur + contoh bawaan di halaman
+   yang sama). Nama tautan dibuat otomatis dari nama utama + nama kedua,
+   unik di server (bentrok otomatis ditambah angka, mis.
+   `bang-best-dek-m-2`), dan bisa dilihat/diubah pembuat di panel
+   **Daftar Tamu & Kirim Undangan** (huruf kecil, angka, strip saja;
+   nama yang sudah dipakai undangan lain ditolak dengan pesan jelas).
+   Tautan lama `?inv=<id>` tetap bekerja.
    Bila isi diedit lagi, tekan **Perbarui Undangan Terbagikan** agar
    tautan yang sudah terkirim menampilkan isi terbaru tanpa mengurangi
    kuota lagi.
@@ -45,7 +54,10 @@ contoh; jenis pesta lain tidak memakai foto contoh ini.
 Sampul urut: judul acara, foto, nama pasangan bertumpuk (nama utama, &,
 nama kedua; ukuran menyesuaikan agar tiap nama satu baris), tanggal, lalu
 "Kepada Yth:" dan nama tamu dari tautan tampil besar sebelum tombol
-Buka Undangan; isi baru tampil sesudah tombol itu diklik. Lalu salam
+Buka Undangan; isi baru tampil sesudah tombol itu diklik. Teks bagikan
+WhatsApp berisi pratinjau singkat: salam, Kepada Yth. nama tamu,
+undangan nama pasangan, hari/tanggal, jam, tempat, lalu tautan cantik.
+Lalu salam
 pembuka, kutipan/doa sesuai
 jenis pesta, profil, hitung mundur, detail acara 1 & 2 dengan tombol Google
 Maps, galeri foto, RSVP (tersimpan ke server dan diteruskan ke WhatsApp
@@ -54,6 +66,16 @@ kado, dan penutup keluarga. Tautan `?inv=<id>&to=Nama+Tamu` membuka isi
 undangan pembuat dari server dalam mode tamu (tanpa tombol Edit Template);
 RSVP/ucapan tamu terhubung ke undangan itu. Nama dan nomor WhatsApp daftar
 tamu pembuat tidak ikut dibagikan ke penerima.
+
+**Pratinjau tautan (Open Graph):** `index.html` memuat meta Open Graph +
+Twitter Card berjudul **Bank Best Invitation — Bikin Event Spesial
+Terindah**, deskripsi umum undangan digital semua pesta dengan 15
+undangan pertama gratis, dan gambar `og-cover.svg` marun/emas bertuliskan
+**Bank Best Invitation**. Nama contoh di dalam halaman tidak dipakai pada
+pratinjau tautan. Karena GitHub Pages statis dan crawler WhatsApp tidak
+menjalankan JavaScript, pratinjau WhatsApp memakai meta umum tersebut
+untuk semua undangan; teks WhatsApp yang dikirim pembuat tetap personal
+per undangan dan per tamu.
 
 ## Kuota & donasi
 
@@ -71,7 +93,9 @@ WhatsApp + kata sandi (hash + salt, bukan plaintext), token sesi ter-hash
 dengan masa berlaku, kuota server, pencatatan undangan atomik dengan
 `LockService` (termasuk menyimpan isi undangan `data_json`, dipecah ke
 kolom `data_json`–`data_json_6` agar foto unggahan ikut terbagikan),
-action publik `get_invitation` untuk tamu membuka tautan `?inv=<id>`,
+kolom `slug` nama tautan cantik unik (setup mengisi slug undangan lama
+yang belum punya), action publik `get_invitation` untuk tamu membuka
+tautan `?u=<slug>` atau tautan lama `?inv=<id>`,
 `update_invitation` khusus pemilik untuk memperbarui undangan terbagikan
 tanpa mengurangi kuota, RSVP, ucapan, dan permintaan donasi. Data yang
 dibagikan melewati whitelist field: token, kata sandi, dan daftar tamu
