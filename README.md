@@ -34,12 +34,11 @@ ramah HP dan komputer, bahasa Indonesia.
    tautan yang sudah terkirim menampilkan isi terbaru tanpa mengurangi
    kuota lagi.
 
-Contoh pernikahan **Bang Best & Dek M** menampilkan animasi contoh
-(video dan poster tertanam sebagai data URI base64 di dalam
-`index.html`, tanpa berkas biner terpisah) di sampul dan foto contoh
-di galeri. Bila pembuat mengunggah/memasukkan foto
-sendiri, foto pembuat menggantikan contoh; jenis pesta lain tidak memakai
-video contoh ini.
+Contoh pernikahan **Bang Best & Dek M** menampilkan foto biasa
+(tertanam sebagai data URI base64 di dalam `index.html`, tanpa berkas
+biner terpisah) di sampul dan galeri contoh. Bila pembuat
+mengunggah/memasukkan foto sendiri, foto pembuat menggantikan foto
+contoh; jenis pesta lain tidak memakai foto contoh ini.
 
 ## Fitur tamu
 
