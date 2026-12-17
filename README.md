@@ -65,3 +65,39 @@ Cara deploy:
 
 Selama `BEST_INVITATION_API_URL` kosong, frontend jujur menampilkan bahwa
 login server belum tersambung dan kuota masih hitungan browser lokal.
+
+## Administrator Bang Best (full tanpa batas)
+
+Akun dengan `status` **Administrator** di tab **Pengguna** adalah
+Administrator Best Invitation:
+
+- Kuota undangan **tanpa batas** — tidak pernah ditolak kuota habis dan
+  tidak perlu donasi; undangan tetap tercatat seperti biasa.
+- Di web muncul panel **Administrator** (hanya untuk admin): ringkasan
+  pengguna/undangan/RSVP/donasi, donasi menunggu dengan tombol
+  **Setujui/Tolak** (setuju menambah kuota pembuat 30 per Rp100.000),
+  daftar pengguna (bisa Aktifkan/Nonaktifkan) dan undangan terbaru.
+- Pengguna biasa tidak berubah: 15 gratis, lalu donasi Rp100.000 per
+  1–30 undangan berlaku kelipatan.
+
+Cara mengaktifkan akun Bang Best:
+
+1. Bang Best **daftar dulu di web** Best Invitation memakai nomor
+   WhatsApp-nya dan kata sandi pilihannya sendiri (kata sandi tidak
+   ditanam di kode dan tidak perlu diberitahukan ke siapa pun).
+2. Pemilik spreadsheet membuka editor Apps Script proyek Best Invitation,
+   lalu menjalankan fungsi berikut dengan nomor WhatsApp yang sama:
+
+   ```javascript
+   setupAdminBestInvitation('08xxxxxxxxxx')
+   ```
+
+   Aliasnya `jadikanAdministratorBangBest('08xxxxxxxxxx')`. Alternatif
+   manual: ubah kolom `status` akun itu di tab Pengguna menjadi
+   `Administrator`.
+3. Bang Best keluar lalu masuk lagi di web — panel Administrator muncul
+   dan sisa kuota tampil **Tanpa batas**.
+
+Sesudah mengubah `apps-script-best-invitation.gs`, deploy versi baru
+(**Deploy → Manage deployments → Edit → New version**, Execute as Me,
+Anyone) agar URL API tetap sama, lalu unggah `index.html` terbaru.

@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Best Invitation — Bikin Event Spesial Terindah</title>
+<title>Bang Best &amp; Dek M — Best Invitation, Bikin Event Spesial Terindah</title>
 <meta name="description" content="Best Invitation (Bikin Event Spesial Terindah): template undangan digital yang bisa diedit untuk pernikahan, ulang tahun, khitanan, aqiqah, lamaran, syukuran, dan pesta lainnya.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -148,6 +148,7 @@ body.editing .editor{transform:translateX(0)}
 .guest-badge.hadir{background:#e3f2e5;color:#256b35}
 .guest-badge.tidak{background:#fbe4e4;color:#9b2c2c}
 .guest-badge.ragu{background:#fff1cf;color:#856404}
+#adminBox{display:grid;gap:12px}#adminBox h3{color:var(--primary);font-size:1rem;margin:6px 0 2px}
 .guest-meta,.guest-message{font-size:.86rem;color:var(--muted);white-space:pre-line}
 .guest-message{color:var(--ink)}
 .toast{position:fixed;left:50%;bottom:84px;transform:translate(-50%,20px);z-index:90;background:var(--ink);color:#fff;padding:12px 20px;border-radius:999px;font-size:.88rem;opacity:0;pointer-events:none;transition:all .25s ease;max-width:calc(100vw - 32px);text-align:center;box-shadow:var(--shadow)}
@@ -171,7 +172,7 @@ body.editing .editor{transform:translateX(0)}
     <div class="frame">
       <p class="cover-kicker" data-out="coverTitle">The Wedding Of</p>
       <img class="cover-photo hidden" id="coverPhoto" alt="Foto utama undangan">
-      <h1 class="cover-names" id="coverNames">Nursyahbani Robil &amp; Zulyanti</h1>
+      <h1 class="cover-names" id="coverNames">Bang Best &amp; Dek M</h1>
       <p class="cover-date" id="coverDate"></p>
       <div class="guest-box">
         <p>Kepada Yth.<br>Bapak/Ibu/Saudara/i</p>
@@ -372,9 +373,9 @@ var BASE = {
 };
 var PRESETS = {
   pernikahan:{
-    coverTitle:'The Wedding Of', mainName:'Nursyahbani Robil', secondName:'Zulyanti', showSecond:true,
+    coverTitle:'The Wedding Of', mainName:'Bang Best', secondName:'Dek M', showSecond:true,
     profileTitle:'Mempelai',
-    mainInfo:'Putri dari Bapak Ahmad & Ibu Fatimah', secondInfo:'Putra dari Bapak Budi & Ibu Sari',
+    mainInfo:'Putra dari Bapak Budi & Ibu Sari', secondInfo:'Putri dari Bapak Ahmad & Ibu Fatimah',
     salam:"Assalamu'alaikum Warahmatullahi Wabarakatuh",
     introText:'Dengan memohon rahmat dan ridha Allah SWT, kami bermaksud menyelenggarakan pernikahan putra-putri kami. Merupakan kehormatan bagi kami apabila Bapak/Ibu/Saudara/i berkenan hadir dan memberikan doa restu.',
     quote:'“Dan di antara tanda-tanda kebesaran-Nya ialah Dia menciptakan pasangan-pasangan untukmu dari jenismu sendiri, agar kamu cenderung dan merasa tenteram kepadanya, dan Dia menjadikan di antaramu rasa kasih dan sayang.”',
@@ -384,7 +385,7 @@ var PRESETS = {
     event2Title:'Resepsi', event2Date:futureDate(30), event2Time:'11:00', event2End:'13:00',
     event2Place:'Gedung Serbaguna', event2Address:'Jl. Contoh No. 2, Kota', event2Maps:'', showEvent2:true,
     closingText:'Merupakan suatu kehormatan dan kebahagiaan bagi kami sekeluarga apabila Bapak/Ibu/Saudara/i berkenan hadir. Atas kehadiran dan doa restunya kami ucapkan terima kasih.',
-    familyName:'Keluarga Besar Nursyahbani Robil & Zulyanti'
+    familyName:'Keluarga Besar Bang Best & Dek M'
   },
   ulangtahun:{
     coverTitle:'Ulang Tahun', mainName:'Nayla', secondName:'', showSecond:false,
@@ -715,6 +716,7 @@ var GROUPS = [
     F('coverTitle','Tulisan kecil di sampul')
   ]},
   {title:'Akun, Kuota & Donasi', quota:true, fields:[]},
+  {title:'Administrator', admin:true, fields:[]},
   {title:'Tamu & Konfirmasi Kehadiran', guests:true, fields:[]},
   {title:'Teks Pembuka & Penutup', fields:[
     F('salam','Salam pembuka'),
@@ -792,6 +794,7 @@ function buildEditor(){
     var fs = el('fieldset');
     fs.appendChild(el('legend', null, group.title));
     if(group.quota) fs.appendChild(quotaBox());
+    if(group.admin){ fs.id = 'adminGroup'; fs.appendChild(adminBox()); }
     if(group.guests) fs.appendChild(guestBox());
     if(group.actions) buildActions(fs);
     group.fields.forEach(function(f){ fs.appendChild(buildField(f)); });
@@ -933,13 +936,16 @@ function renderAuth(){
   if(authToken && authUser){
     var on = el('div','auth-status');
     on.appendChild(el('b', null, 'Masuk sebagai ' + (authUser.nama || 'Pembuat') + '. '));
-    on.appendChild(document.createTextNode(authUser.whatsapp || ''));
+    on.appendChild(document.createTextNode(
+      (authUser.whatsapp || '') +
+      (isAdminUser() ? ' — Administrator, tanpa batas.' : '')));
     box.appendChild(on);
     var out = el('button','btn small ghost','Keluar');
     out.type = 'button';
     out.addEventListener('click', function(){
       apiCall('logout').catch(function(){}).then(function(){
         saveAuthToken(''); authUser = null; serverQuota = null;
+        adminData = null; adminError = '';
         renderAuth(); renderQuota(); toast('Sudah keluar.');
       });
     });
@@ -981,7 +987,9 @@ function renderAuth(){
       authUser = data.user; serverQuota = data.quota;
       pass.value = '';
       renderAuth(); renderQuota();
-      toast(action === 'register' ? 'Akun dibuat. Kuota gratis 15 undangan aktif.' : 'Berhasil masuk.');
+      toast(isAdminUser()
+        ? 'Berhasil masuk sebagai Administrator — tanpa batas.'
+        : action === 'register' ? 'Akun dibuat. Kuota gratis 15 undangan aktif.' : 'Berhasil masuk.');
     }).catch(function(err){
       toast(err.message || 'Gagal menghubungi server.');
     }).then(function(){ btn.disabled = false; });
@@ -991,6 +999,145 @@ function renderAuth(){
   actions.appendChild(loginBtn); actions.appendChild(registerBtn);
   box.appendChild(actions);
   box.appendChild(el('p','note','Satu nomor WhatsApp mendapat 15 undangan gratis. Kuota dicatat di server, jadi ganti browser tidak mengembalikan kuota.'));
+}
+function isAdminUser(){
+  return !!(authUser && (authUser.isAdmin || authUser.role === 'Administrator' ||
+    String(authUser.status || '').toLowerCase() === 'administrator'));
+}
+var adminData = null;
+var adminLoading = false;
+var adminError = '';
+function adminBox(){
+  var box = el('div');
+  box.id = 'adminBox';
+  return box;
+}
+function fmtRupiah(n){
+  return 'Rp' + String(Math.floor(Number(n) || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+}
+function adminList(title, items, lineFn){
+  var wrap = el('div');
+  wrap.appendChild(el('h3', null, title));
+  if(!items || !items.length){
+    wrap.appendChild(el('p','note','Belum ada data.'));
+    return wrap;
+  }
+  items.forEach(function(item){ wrap.appendChild(lineFn(item)); });
+  return wrap;
+}
+function renderAdmin(){
+  var group = document.getElementById('adminGroup');
+  var box = document.getElementById('adminBox');
+  if(!box) return;
+  var admin = isAdminUser();
+  if(group) group.classList.toggle('hidden', !admin);
+  box.textContent = '';
+  if(!admin) return;
+  box.appendChild(el('p','note','Administrator — tanpa batas. Panel ini hanya tampil untuk akun Administrator Bang Best.'));
+  var loadBtn = el('button','btn small', adminLoading ? 'Memuat…' : 'Muat Data Admin');
+  loadBtn.type = 'button'; loadBtn.disabled = adminLoading;
+  loadBtn.addEventListener('click', loadAdminData);
+  box.appendChild(loadBtn);
+  if(adminError) box.appendChild(el('p','note', adminError));
+  if(!adminData){
+    if(!adminLoading && !adminError)
+      box.appendChild(el('p','note','Tekan Muat Data Admin untuk melihat ringkasan pengguna, undangan, RSVP, dan donasi.'));
+    return;
+  }
+  var sum = adminData.summary || {};
+  var grid = el('div','guest-summary');
+  [['Pengguna', sum.totalUsers], ['Undangan', sum.totalInvitations],
+   ['RSVP', sum.totalRsvps], ['Donasi menunggu', sum.pendingDonations],
+   ['Donasi disetujui', sum.approvedDonations]].forEach(function(pair){
+    var cell = el('div','guest-stat');
+    cell.appendChild(el('b', null, String(pair[1] == null ? 0 : pair[1])));
+    cell.appendChild(el('span', null, pair[0]));
+    grid.appendChild(cell);
+  });
+  box.appendChild(grid);
+  box.appendChild(adminList('Donasi menunggu persetujuan',
+    adminData.pendingDonations, function(d){
+      var row = el('div','guest-card');
+      row.appendChild(el('b', null, (d.nama || 'Pembuat') + ' — ' + fmtRupiah(d.nominal)));
+      row.appendChild(el('span', null,
+        [d.whatsapp, d.kanal, d.waktu_donasi].filter(Boolean).join(' · ')));
+      if(d.catatan) row.appendChild(el('span', null, d.catatan));
+      var actions = el('div','auth-actions');
+      [['Setujui','Disetujui'], ['Tolak','Ditolak']].forEach(function(pair){
+        var btn = el('button','btn small' + (pair[1] === 'Ditolak' ? ' ghost' : ''), pair[0]);
+        btn.type = 'button';
+        btn.addEventListener('click', function(){
+          btn.disabled = true;
+          apiCall('admin_approve_donation', {id_donasi:d.id, keputusan:pair[1]})
+            .then(function(data){
+              if(!data.ok) throw new Error(data.error || 'Gagal memproses donasi.');
+              toast(data.message || 'Donasi diproses.');
+              loadAdminData();
+            }).catch(function(err){
+              toast(err.message || 'Gagal memproses donasi.');
+              btn.disabled = false;
+            });
+        });
+        actions.appendChild(btn);
+      });
+      row.appendChild(actions);
+      return row;
+    }));
+  box.appendChild(adminList('Donasi terbaru', adminData.donations, function(d){
+    var row = el('div','guest-card');
+    row.appendChild(el('b', null, (d.nama || 'Pembuat') + ' — ' + fmtRupiah(d.nominal)));
+    row.appendChild(el('span', null,
+      [d.status, d.whatsapp, d.kanal].filter(Boolean).join(' · ')));
+    return row;
+  }));
+  box.appendChild(adminList('Pengguna terbaru', adminData.users, function(u){
+    var row = el('div','guest-card');
+    row.appendChild(el('b', null, u.nama || 'Pembuat'));
+    row.appendChild(el('span', null,
+      [u.whatsapp, u.role || u.status,
+       'terpakai ' + (u.undangan_terpakai || 0)].filter(Boolean).join(' · ')));
+    if(!u.isAdmin){
+      var toggle = el('button','btn small ghost',
+        String(u.status || '').toLowerCase() === 'nonaktif' ? 'Aktifkan' : 'Nonaktifkan');
+      toggle.type = 'button';
+      toggle.addEventListener('click', function(){
+        toggle.disabled = true;
+        apiCall('admin_set_user_status', {
+          id_pengguna:u.id,
+          status:String(u.status || '').toLowerCase() === 'nonaktif' ? 'Aktif' : 'Nonaktif'
+        }).then(function(data){
+          if(!data.ok) throw new Error(data.error || 'Gagal mengubah status.');
+          toast(data.message || 'Status pengguna diubah.');
+          loadAdminData();
+        }).catch(function(err){
+          toast(err.message || 'Gagal mengubah status.');
+          toggle.disabled = false;
+        });
+      });
+      row.appendChild(toggle);
+    }
+    return row;
+  }));
+  box.appendChild(adminList('Undangan terbaru', adminData.invitations, function(inv){
+    var row = el('div','guest-card');
+    row.appendChild(el('b', null,
+      inv.judul || [inv.nama_utama, inv.nama_kedua].filter(Boolean).join(' & ') || 'Undangan'));
+    row.appendChild(el('span', null,
+      [inv.jenis_pesta, inv.tanggal_acara, inv.status].filter(Boolean).join(' · ')));
+    return row;
+  }));
+}
+function loadAdminData(){
+  if(!isAdminUser() || adminLoading) return;
+  adminLoading = true; adminError = ''; renderAdmin();
+  apiCall('admin_dashboard').then(function(data){
+    if(!data.ok) throw new Error(data.error || 'Gagal memuat data admin.');
+    adminData = data;
+  }).catch(function(err){
+    adminError = err.message || 'Gagal memuat data admin.';
+  }).then(function(){
+    adminLoading = false; renderAdmin();
+  });
 }
 function quotaBox(){
   var box = el('div');
@@ -1107,7 +1254,11 @@ function renderQuota(){
   if(!q) return;
   q.textContent = '';
   var used, total, remaining, caption;
-  if(apiConfigured() && authToken && serverQuota){
+  var unlimited = !!(serverQuota && serverQuota.unlimited) || isAdminUser();
+  if(apiConfigured() && authToken && serverQuota && unlimited){
+    used = serverQuota.used; total = null; remaining = null;
+    caption = 'Administrator — tanpa batas. Sisa kuota: Tanpa batas.';
+  } else if(apiConfigured() && authToken && serverQuota){
     used = serverQuota.used; total = serverQuota.total;
     remaining = serverQuota.remaining;
     caption = remaining > 0
@@ -1127,22 +1278,28 @@ function renderQuota(){
       : 'Sisa kuota gratis lokal: ' + remaining + ' undangan.';
   }
   var line = el('p');
-  line.appendChild(el('b', null, used + ' / ' + total));
+  line.appendChild(el('b', null,
+    unlimited && apiConfigured() && authToken
+      ? used + ' / Tanpa batas' : used + ' / ' + total));
   line.appendChild(document.createTextNode(' undangan tercatat'));
   q.appendChild(line);
-  var bar = el('div','quota-bar');
-  var fill = el('i');
-  fill.style.width = Math.min(100, total ? used / total * 100 : 100) + '%';
-  bar.appendChild(fill); q.appendChild(bar);
+  if(!(unlimited && apiConfigured() && authToken)){
+    var bar = el('div','quota-bar');
+    var fill = el('i');
+    fill.style.width = Math.min(100, total ? used / total * 100 : 100) + '%';
+    bar.appendChild(fill); q.appendChild(bar);
+  }
   q.appendChild(el('p', null, caption));
   var donate = document.getElementById('donateBox');
   if(donate){
-    var exhausted = apiConfigured()
-      ? !!(authToken && serverQuota && serverQuota.remaining <= 0)
+    var exhausted = isAdminUser() ? false : apiConfigured()
+      ? !!(authToken && serverQuota && !serverQuota.unlimited &&
+          serverQuota.remaining <= 0)
       : quota >= FREE_QUOTA;
     donate.classList.toggle('hidden', !exhausted);
   }
   renderGuestPanel();
+  renderAdmin();
 }
 
 

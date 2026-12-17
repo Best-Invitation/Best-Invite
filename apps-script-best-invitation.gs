@@ -3,6 +3,18 @@
  * Backend Google Apps Script untuk login, kuota server, undangan,
  * RSVP, ucapan, dan permintaan donasi.
  *
+ * Administrator (Bang Best): pengguna dengan status "Administrator" di tab
+ * Pengguna berkuota tanpa batas dan bisa memakai action admin_*.
+ * Aktivasi akun Bang Best (pemilik spreadsheet, dari editor Apps Script):
+ *   1. Bang Best daftar dulu di web Best Invitation memakai nomor
+ *      WhatsApp-nya dan kata sandi pilihannya sendiri.
+ *   2. Di editor Apps Script jalankan: setupAdminBestInvitation('08xxxxxxxxxx')
+ *      dengan nomor WhatsApp yang sama. Fungsi menandai akun itu
+ *      Administrator. Alternatif: ubah manual kolom status tab Pengguna
+ *      menjadi Administrator.
+ *   3. Bang Best keluar lalu masuk lagi di web; panel Administrator muncul.
+ * Kata sandi tidak pernah ditanam di kode.
+ *
  * Spreadsheet: Database Best Invitation
  * Deploy sebagai Web App: Execute as Me, Who has access: Anyone.
  * Frontend mengirim POST JSON sebagai text/plain agar tidak memicu
@@ -59,6 +71,39 @@ function setupBestInvitation() {
   }
 }
 
+/**
+ * Jadikan akun nomor WhatsApp tertentu Administrator (kuota tanpa batas).
+ * Hanya bisa dijalankan pemilik spreadsheet dari editor Apps Script;
+ * tidak tersedia lewat Web App. Akun harus sudah terdaftar di web.
+ * Contoh: setupAdminBestInvitation('081234567890')
+ */
+function setupAdminBestInvitation(whatsapp) {
+  var normalized = normalizeWhatsapp_(whatsapp);
+  if (!normalized) {
+    throw new Error('Nomor WhatsApp tidak valid. Contoh: setupAdminBestInvitation(\'081234567890\')');
+  }
+  return withLock_(function() {
+    ensureWorkbook_();
+    var users = readTable_('Pengguna');
+    var found = findUserByWhatsapp_(users, normalized);
+    if (!found) {
+      throw new Error('Akun nomor WhatsApp itu belum terdaftar. Daftar dulu di web Best Invitation, lalu jalankan fungsi ini lagi.');
+    }
+    updateObject_('Pengguna', found.rowNumber, {
+      status: 'Administrator',
+      sisa_kuota: 'Tanpa batas',
+      catatan: 'Administrator Best Invitation (Bang Best) - kuota tanpa batas'
+    });
+    return 'Akun ' + String(found.row.nama || normalized) +
+      ' (' + normalized + ') sekarang Administrator Best Invitation, kuota tanpa batas. Keluar lalu masuk lagi di web agar panel Administrator muncul.';
+  });
+}
+
+/** Alias berbahasa Indonesia untuk setupAdminBestInvitation(whatsapp). */
+function jadikanAdministratorBangBest(whatsapp) {
+  return setupAdminBestInvitation(whatsapp);
+}
+
 function doGet() {
   return json_({
     ok: true,
@@ -85,6 +130,13 @@ function doPost(e) {
     if (action === 'list_rsvp' || action === 'my_rsvps') return json_(listRsvps_(body));
     if (action === 'wish') return json_(createWish_(body));
     if (action === 'donation_request') return json_(createDonationRequest_(body));
+    if (action === 'admin_dashboard') return json_(adminDashboard_(body));
+    if (action === 'admin_approve_donation') {
+      return json_(adminApproveDonation_(body));
+    }
+    if (action === 'admin_set_user_status') {
+      return json_(adminSetUserStatus_(body));
+    }
     return json_({ok: false, error: 'Aksi tidak dikenal.'});
   } catch (err) {
     return json_({ok: false, error: safeError_(err)});
@@ -202,12 +254,29 @@ function authResponse_(user, token) {
   };
 }
 
+function isAdmin_(user) {
+  return String((user && user.status) || '').trim().toLowerCase() ===
+    'administrator';
+}
+
 function publicUser_(user) {
+  var admin = isAdmin_(user);
   return {
     id: String(user.id_pengguna || ''),
     nama: String(user.nama || ''),
-    whatsapp: String(user.whatsapp || '')
+    whatsapp: String(user.whatsapp || ''),
+    status: String(user.status || 'Aktif'),
+    role: admin ? 'Administrator' : 'Pembuat',
+    isAdmin: admin
   };
+}
+
+function requireAdmin_(token) {
+  var auth = requireAuth_(token);
+  if (!isAdmin_(auth.row)) {
+    throw new Error('Hanya Administrator Best Invitation yang bisa memakai fitur ini.');
+  }
+  return auth;
 }
 
 function requireAuth_(token) {
@@ -277,7 +346,16 @@ function quotaForUser_(user) {
     return row.kuota_tambahan;
   });
 
-  return calculateQuota_(used, approved);
+  var quota = calculateQuota_(used, approved);
+  if (isAdmin_(user)) {
+    // Tanpa batas: remaining/total null agar aman di JSON (bukan Infinity).
+    quota.unlimited = true;
+    quota.total = null;
+    quota.remaining = null;
+  } else {
+    quota.unlimited = false;
+  }
+  return quota;
 }
 
 /**
@@ -290,7 +368,7 @@ function consumeInvitation_(body) {
     ensureWorkbook_();
     var auth = requireAuth_(body.token);
     var quota = quotaForUser_(auth.row);
-    if (quota.remaining <= 0) {
+    if (!quota.unlimited && quota.remaining <= 0) {
       return {
         ok: false,
         code: 'QUOTA_EXHAUSTED',
@@ -323,23 +401,33 @@ function consumeInvitation_(body) {
     appendObject_('Undangan', invitation);
 
     var newUsed = quota.used + 1;
-    var newQuota = {
+    var newQuota = quota.unlimited ? {
+      free: FREE_QUOTA,
+      extra: quota.extra,
+      total: null,
+      used: newUsed,
+      remaining: null,
+      unlimited: true
+    } : {
       free: FREE_QUOTA,
       extra: quota.extra,
       total: quota.total,
       used: newUsed,
-      remaining: Math.max(0, quota.total - newUsed)
+      remaining: Math.max(0, quota.total - newUsed),
+      unlimited: false
     };
     updateObject_('Pengguna', auth.rowNumber, {
       undangan_terpakai: newUsed,
-      sisa_kuota: newQuota.remaining
+      sisa_kuota: quota.unlimited ? 'Tanpa batas' : newQuota.remaining
     });
 
     return {
       ok: true,
       invitationId: invitation.id_undangan,
       quota: newQuota,
-      message: 'Satu undangan tercatat. Sisa kuota: ' + newQuota.remaining + '.'
+      message: quota.unlimited
+        ? 'Satu undangan tercatat. Administrator: kuota tanpa batas.'
+        : 'Satu undangan tercatat. Sisa kuota: ' + newQuota.remaining + '.'
     };
   });
 }
@@ -509,6 +597,176 @@ function createDonationRequest_(body) {
       id: row.id_donasi,
       quota: quotaForUser_(auth.row),
       message: 'Permintaan donasi tercatat. Kirim bukti lewat WhatsApp ke Bang Best; kuota bertambah sesudah Bang Best mengubah status menjadi Disetujui di spreadsheet.'
+    };
+  });
+}
+
+/* ================= Administrator ================= */
+
+function donationStatus_(row) {
+  return String(row.status_persetujuan || row.status_verifikasi || '')
+    .trim().toLowerCase();
+}
+
+function publicDonation_(row) {
+  var when = parseDate_(row.waktu_donasi);
+  return {
+    id: String(row.id_donasi || ''),
+    id_pengguna: String(row.id_pengguna || ''),
+    nama: String(row.nama || ''),
+    whatsapp: String(row.whatsapp_pembuat || ''),
+    nominal: Math.floor(Number(row.nominal) || 0),
+    kanal: String(row.kanal || ''),
+    status: String(row.status_persetujuan || row.status_verifikasi || ''),
+    kuota_tambahan: Math.floor(Number(row.kuota_tambahan) || 0),
+    catatan: String(row.catatan || ''),
+    waktu_donasi: when ? when.toISOString() : String(row.waktu_donasi || '')
+  };
+}
+
+function adminDashboard_(body) {
+  ensureWorkbook_();
+  requireAdmin_(body.token);
+  var users = readTable_('Pengguna').rows;
+  var invitations = readTable_('Undangan').rows;
+  var rsvps = readTable_('Tamu_RSVP').rows;
+  var donations = readTable_('Donasi').rows;
+  var pending = donations.filter(function(row) {
+    return donationStatus_(row) === 'menunggu persetujuan';
+  });
+  var approved = donations.filter(function(row) {
+    return donationStatus_(row) === 'disetujui';
+  });
+  function byNewest(key) {
+    return function(a, b) {
+      var da = parseDate_(a[key]); var db = parseDate_(b[key]);
+      return (db ? db.getTime() : 0) - (da ? da.getTime() : 0);
+    };
+  }
+  return {
+    ok: true,
+    summary: {
+      totalUsers: users.length,
+      totalInvitations: invitations.length,
+      totalRsvps: rsvps.length,
+      pendingDonations: pending.length,
+      approvedDonations: approved.length,
+      totalDonations: donations.length
+    },
+    donations: donations.slice().sort(byNewest('waktu_donasi'))
+      .slice(0, 100).map(publicDonation_),
+    pendingDonations: pending.slice().sort(byNewest('waktu_donasi'))
+      .slice(0, 100).map(publicDonation_),
+    users: users.slice().sort(byNewest('tanggal_daftar')).slice(0, 200)
+      .map(function(row) {
+        var pub = publicUser_(row);
+        pub.undangan_terpakai =
+          Math.max(0, Math.floor(Number(row.undangan_terpakai) || 0));
+        var registered = parseDate_(row.tanggal_daftar);
+        pub.tanggal_daftar = registered ? registered.toISOString() : '';
+        return pub;
+      }),
+    invitations: invitations.slice().sort(byNewest('tanggal_dibuat'))
+      .slice(0, 100).map(function(row) {
+        var created = parseDate_(row.tanggal_dibuat);
+        return {
+          id: String(row.id_undangan || ''),
+          id_pengguna: String(row.id_pengguna || ''),
+          jenis_pesta: String(row.jenis_pesta || ''),
+          judul: String(row.judul || ''),
+          nama_utama: String(row.nama_utama || ''),
+          nama_kedua: String(row.nama_kedua || ''),
+          tanggal_acara: String(row.tanggal_acara || ''),
+          status: String(row.status || ''),
+          tanggal_dibuat: created ? created.toISOString() : ''
+        };
+      })
+  };
+}
+
+function adminApproveDonation_(body) {
+  return withLock_(function() {
+    ensureWorkbook_();
+    requireAdmin_(body.token);
+    var id = String(body.id_donasi || body.id || '').trim();
+    var decision = String(body.keputusan || body.decision || body.status || '')
+      .trim().toLowerCase();
+    if (!id) throw new Error('ID donasi wajib diisi.');
+    if (decision !== 'disetujui' && decision !== 'ditolak') {
+      throw new Error('Keputusan harus Disetujui atau Ditolak.');
+    }
+    var table = readTable_('Donasi');
+    var found = null;
+    for (var i = 0; i < table.rows.length; i++) {
+      if (String(table.rows[i].id_donasi || '') === id) {
+        found = {row: table.rows[i], rowNumber: table.rowNumbers[i]};
+        break;
+      }
+    }
+    if (!found) throw new Error('Donasi tidak ditemukan.');
+    var nominal = Math.floor(Number(found.row.nominal) || 0);
+    var packages = Math.max(1, Math.floor(nominal / DONATION_AMOUNT));
+    var approvedNow = decision === 'disetujui';
+    updateObject_('Donasi', found.rowNumber, {
+      status_verifikasi: approvedNow ? 'Disetujui' : 'Ditolak',
+      status_persetujuan: approvedNow ? 'Disetujui' : 'Ditolak',
+      kuota_tambahan: approvedNow ? packages * DONATION_QUOTA : 0,
+      disetujui_oleh: 'Administrator',
+      tanggal_persetujuan: new Date()
+    });
+    found.row.status_persetujuan = approvedNow ? 'Disetujui' : 'Ditolak';
+    found.row.kuota_tambahan = approvedNow ? packages * DONATION_QUOTA : 0;
+    return {
+      ok: true,
+      donation: publicDonation_(found.row),
+      message: approvedNow
+        ? 'Donasi disetujui. Kuota pembuat bertambah ' +
+          (packages * DONATION_QUOTA) + ' undangan.'
+        : 'Donasi ditolak.'
+    };
+  });
+}
+
+function adminSetUserStatus_(body) {
+  return withLock_(function() {
+    ensureWorkbook_();
+    var auth = requireAdmin_(body.token);
+    var targetId = String(body.id_pengguna || body.userId || '').trim();
+    var targetWhatsapp = normalizeWhatsapp_(body.whatsapp);
+    var status = String(body.status || '').trim().toLowerCase();
+    if (status !== 'aktif' && status !== 'nonaktif') {
+      throw new Error('Status harus Aktif atau Nonaktif.');
+    }
+    if (!targetId && !targetWhatsapp) {
+      throw new Error('ID pengguna atau nomor WhatsApp wajib diisi.');
+    }
+    var table = readTable_('Pengguna');
+    var found = null;
+    for (var i = 0; i < table.rows.length; i++) {
+      var row = table.rows[i];
+      if ((targetId && String(row.id_pengguna || '') === targetId) ||
+          (targetWhatsapp &&
+            normalizeWhatsapp_(row.whatsapp) === targetWhatsapp)) {
+        found = {row: row, rowNumber: table.rowNumbers[i]};
+        break;
+      }
+    }
+    if (!found) throw new Error('Pengguna tidak ditemukan.');
+    if (String(found.row.id_pengguna || '') ===
+        String(auth.row.id_pengguna || '')) {
+      throw new Error('Administrator tidak bisa mengubah status akunnya sendiri.');
+    }
+    if (isAdmin_(found.row)) {
+      throw new Error('Akun Administrator lain tidak bisa diubah dari panel ini.');
+    }
+    updateObject_('Pengguna', found.rowNumber, {
+      status: status === 'aktif' ? 'Aktif' : 'Nonaktif'
+    });
+    found.row.status = status === 'aktif' ? 'Aktif' : 'Nonaktif';
+    return {
+      ok: true,
+      user: publicUser_(found.row),
+      message: 'Status pengguna menjadi ' + found.row.status + '.'
     };
   });
 }
