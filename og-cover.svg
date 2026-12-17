@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" role="img" aria-labelledby="title desc">
-  <title id="title">Bank Best Invitation — Bikin Event Spesial Terindah</title>
+  <title id="title">Best-Invitation — Bikin Event Spesial Terindah</title>
   <desc id="desc">Undangan digital untuk semua pesta, 15 undangan pertama gratis.</desc>
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
@@ -15,8 +15,7 @@
   <rect x="48" y="48" width="1104" height="534" rx="36" fill="#ffffff" fill-opacity="0.72" stroke="#c9a227" stroke-width="3"/>
   <rect x="72" y="72" width="1056" height="486" rx="28" fill="none" stroke="#f3ddd6" stroke-width="2"/>
   <text x="600" y="145" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="29" letter-spacing="8" fill="#8a7373">UNDANGAN DIGITAL SEMUA PESTA</text>
-  <text x="600" y="292" text-anchor="middle" font-family="'Great Vibes', 'Snell Roundhand', cursive" font-size="126" fill="url(#marun)">Bank Best</text>
-  <text x="600" y="430" text-anchor="middle" font-family="'Great Vibes', 'Snell Roundhand', cursive" font-size="126" fill="url(#marun)">Invitation</text>
+  <text x="600" y="375" text-anchor="middle" font-family="'Great Vibes', 'Snell Roundhand', cursive" font-size="118" fill="url(#marun)">Best-Invitation</text>
   <line x1="430" y1="472" x2="770" y2="472" stroke="#c9a227" stroke-width="3" stroke-linecap="round"/>
   <text x="600" y="525" text-anchor="middle" font-family="Georgia, serif" font-size="25" letter-spacing="3" fill="#7b1e2b">BIKIN EVENT SPESIAL TERINDAH · 15 PERTAMA GRATIS</text>
 </svg>
