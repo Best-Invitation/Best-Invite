@@ -86,7 +86,7 @@ section{padding:56px 0 8px;text-align:center}
 .gallery .tile{width:100%;height:100%;display:flex;align-items:center;justify-content:center;font-family:var(--font-script);font-size:2rem;color:var(--primary);padding:10px;text-align:center}
 form{text-align:left;display:grid;gap:12px}
 label{font-size:.85rem;font-weight:600;display:grid;gap:5px}
-input[type=text],input[type=number],input[type=date],input[type=time],input[type=url],input[type=tel],textarea,select{width:100%;padding:11px 13px;border:1.5px solid var(--soft);border-radius:12px;background:var(--surface);color:var(--ink)}
+input[type=text],input[type=number],input[type=date],input[type=time],input[type=url],input[type=tel],input[type=password],textarea,select{width:100%;padding:11px 13px;border:1.5px solid var(--soft);border-radius:12px;background:var(--surface);color:var(--ink)}
 input:focus,textarea:focus,select:focus{outline:2px solid var(--accent);outline-offset:1px}
 .radio-row{display:flex;gap:10px;flex-wrap:wrap}
 .radio-row label{display:flex;align-items:center;gap:7px;border:1.5px solid var(--soft);border-radius:999px;padding:9px 16px;cursor:pointer;font-weight:500}
@@ -128,6 +128,10 @@ body.editing .editor{transform:translateX(0)}
 .quota-bar i{display:block;height:100%;background:linear-gradient(90deg,var(--primary),var(--accent));width:0%}
 .donate-box{border:1.5px dashed var(--accent);border-radius:14px;padding:14px;display:grid;gap:10px;background:color-mix(in srgb,var(--soft) 55%,var(--surface))}
 .donate-box h3{color:var(--primary);font-size:1rem}
+.auth-box{display:grid;gap:10px}
+.auth-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.auth-status{background:var(--soft);border-radius:12px;padding:11px 13px;font-size:.88rem;text-align:left}
+.auth-status b{color:var(--primary)}
 .toast{position:fixed;left:50%;bottom:84px;transform:translate(-50%,20px);z-index:90;background:var(--ink);color:#fff;padding:12px 20px;border-radius:999px;font-size:.88rem;opacity:0;pointer-events:none;transition:all .25s ease;max-width:calc(100vw - 32px);text-align:center;box-shadow:var(--shadow)}
 .toast.show{opacity:1;transform:translate(-50%,0)}
 @media(max-width:560px){
@@ -314,7 +318,12 @@ body.editing .editor{transform:translateX(0)}
    URL eksternal hanya diterima bila https. */
 var LS_STATE = 'bestInvitationStateV1';
 var LS_QUOTA = 'bestInvitationQuotaV1';
+var LS_AUTH_TOKEN = 'bestInvitationAuthTokenV1';
 var FREE_QUOTA = 15;
+/* Isi dengan URL Web App Apps Script sesudah deploy, contoh:
+   var BEST_INVITATION_API_URL = 'https://script.google.com/macros/s/XXXX/exec';
+   Kosong berarti login/kuota server belum tersambung. */
+var BEST_INVITATION_API_URL = '';
 
 var TYPES = {
   pernikahan: 'Pernikahan', ulangtahun: 'Ulang Tahun', khitanan: 'Khitanan',
@@ -332,7 +341,7 @@ var BASE = {
   photoUrl:'', galleryUrls:'', musicUrl:'', whatsapp:'',
   bankName:'Bank / E-Wallet', accountNumber:'0000000000', accountName:'a.n. Nama Penerima',
   giftAddress:'Alamat penerima kado',
-  uploadedPhoto:'', uploadedGallery:[], wishes:[],
+  uploadedPhoto:'', uploadedGallery:[], wishes:[], invitationId:'',
   showSecond:true, showEvent2:true,
   show:{quote:true,profile:true,countdown:true,event:true,gallery:true,rsvp:true,wishes:true,gift:true}
 };
@@ -498,6 +507,50 @@ function save(){
   catch(e){ toast('Penyimpanan browser penuh. Unduh simpanan JSON agar editan tidak hilang.'); }
 }
 function saveQuota(){ try{ localStorage.setItem(LS_QUOTA, String(quota)); }catch(e){} }
+var authToken = '';
+try{ authToken = localStorage.getItem(LS_AUTH_TOKEN) || ''; }catch(e){}
+var authUser = null;
+var serverQuota = null;
+function saveAuthToken(token){
+  authToken = token || '';
+  try{
+    if(authToken) localStorage.setItem(LS_AUTH_TOKEN, authToken);
+    else localStorage.removeItem(LS_AUTH_TOKEN);
+  }catch(e){}
+}
+function apiConfigured(){ return /^https:\/\//i.test(BEST_INVITATION_API_URL || ''); }
+function apiCall(action, payload){
+  if(!apiConfigured()) return Promise.reject(new Error('API server belum tersambung.'));
+  var body = Object.assign({action:action}, payload || {});
+  if(authToken && !body.token) body.token = authToken;
+  return fetch(BEST_INVITATION_API_URL, {
+    method:'POST',
+    headers:{'Content-Type':'text/plain;charset=utf-8'},
+    body:JSON.stringify(body),
+    keepalive:true
+  }).then(function(res){
+    if(!res.ok) throw new Error('Server menjawab ' + res.status + '.');
+    return res.json();
+  }).then(function(data){
+    if(data && data.quota) serverQuota = data.quota;
+    if(data && data.user) authUser = data.user;
+    return data;
+  });
+}
+function refreshServerQuota(){
+  if(!apiConfigured() || !authToken) return Promise.resolve(null);
+  return apiCall('me').then(function(data){
+    if(!data.ok) throw new Error(data.error || 'Sesi tidak valid.');
+    renderQuota(); renderAuth();
+    return data;
+  }).catch(function(err){
+    if(/sesi|masuk/i.test(err.message || '')){
+      saveAuthToken(''); authUser = null; serverQuota = null;
+    }
+    renderQuota(); renderAuth();
+    return null;
+  });
+}
 
 var toastTimer = null;
 function toast(msg){
@@ -636,7 +689,7 @@ var GROUPS = [
     F('guestName','Nama tamu bawaan (bisa diganti lewat ?to=Nama+Tamu)'),
     F('coverTitle','Tulisan kecil di sampul')
   ]},
-  {title:'Kuota & Donasi', quota:true, fields:[]},
+  {title:'Akun, Kuota & Donasi', quota:true, fields:[]},
   {title:'Teks Pembuka & Penutup', fields:[
     F('salam','Salam pembuka'),
     F('introText','Teks pembuka','textarea'),
@@ -833,26 +886,101 @@ function handleUpload(input, isGallery){
   input.value = '';
 }
 
-/* ===== Kuota & donasi (hanya di mode edit) ===== */
+/* ===== Akun, kuota & donasi (hanya di mode edit) ===== */
+function authBox(){
+  var box = el('div','auth-box');
+  box.id = 'authBox';
+  return box;
+}
+function renderAuth(){
+  var box = document.getElementById('authBox');
+  if(!box) return;
+  box.textContent = '';
+  if(!apiConfigured()){
+    var off = el('div','auth-status');
+    off.appendChild(el('b', null, 'Login server belum tersambung. '));
+    off.appendChild(document.createTextNode('Kuota di bawah masih hitungan browser ini, belum terkunci per akun. Sesudah Apps Script dideploy dan URL API diisi, 15 undangan gratis dicatat per nomor WhatsApp di spreadsheet.'));
+    box.appendChild(off);
+    return;
+  }
+  if(authToken && authUser){
+    var on = el('div','auth-status');
+    on.appendChild(el('b', null, 'Masuk sebagai ' + (authUser.nama || 'Pembuat') + '. '));
+    on.appendChild(document.createTextNode(authUser.whatsapp || ''));
+    box.appendChild(on);
+    var out = el('button','btn small ghost','Keluar');
+    out.type = 'button';
+    out.addEventListener('click', function(){
+      apiCall('logout').catch(function(){}).then(function(){
+        saveAuthToken(''); authUser = null; serverQuota = null;
+        renderAuth(); renderQuota(); toast('Sudah keluar.');
+      });
+    });
+    box.appendChild(out);
+    return;
+  }
+  if(authToken && !authUser){
+    box.appendChild(el('div','auth-status','Memeriksa sesi masuk…'));
+    return;
+  }
+  var nameLabel = el('label');
+  nameLabel.appendChild(el('span', null, 'Nama (untuk daftar)'));
+  var name = el('input'); name.type = 'text'; name.id = 'authName';
+  name.autocomplete = 'name'; name.placeholder = 'Nama pembuat undangan';
+  nameLabel.appendChild(name); box.appendChild(nameLabel);
+
+  var waLabel = el('label');
+  waLabel.appendChild(el('span', null, 'Nomor WhatsApp'));
+  var wa = el('input'); wa.type = 'tel'; wa.id = 'authWhatsapp';
+  wa.autocomplete = 'tel'; wa.placeholder = '08xxxxxxxxxx';
+  waLabel.appendChild(wa); box.appendChild(waLabel);
+
+  var passLabel = el('label');
+  passLabel.appendChild(el('span', null, 'Kata sandi (minimal 8 karakter)'));
+  var pass = el('input'); pass.type = 'password'; pass.id = 'authPassword';
+  pass.autocomplete = 'current-password';
+  passLabel.appendChild(pass); box.appendChild(passLabel);
+
+  var actions = el('div','auth-actions');
+  var loginBtn = el('button','btn small','Masuk'); loginBtn.type = 'button';
+  var registerBtn = el('button','btn small ghost','Daftar'); registerBtn.type = 'button';
+  function submit(action, btn){
+    var payload = {whatsapp:wa.value.trim(), password:pass.value};
+    if(action === 'register') payload.nama = name.value.trim();
+    btn.disabled = true;
+    apiCall(action, payload).then(function(data){
+      if(!data.ok) throw new Error(data.error || 'Gagal masuk.');
+      saveAuthToken(data.token);
+      authUser = data.user; serverQuota = data.quota;
+      pass.value = '';
+      renderAuth(); renderQuota();
+      toast(action === 'register' ? 'Akun dibuat. Kuota gratis 15 undangan aktif.' : 'Berhasil masuk.');
+    }).catch(function(err){
+      toast(err.message || 'Gagal menghubungi server.');
+    }).then(function(){ btn.disabled = false; });
+  }
+  loginBtn.addEventListener('click', function(){ submit('login', loginBtn); });
+  registerBtn.addEventListener('click', function(){ submit('register', registerBtn); });
+  actions.appendChild(loginBtn); actions.appendChild(registerBtn);
+  box.appendChild(actions);
+  box.appendChild(el('p','note','Satu nomor WhatsApp mendapat 15 undangan gratis. Kuota dicatat di server, jadi ganti browser tidak mengembalikan kuota.'));
+}
 function quotaBox(){
   var box = el('div');
+  box.appendChild(authBox());
   var q = el('div','quota-box');
-  q.id = 'quotaBox';
+  q.id = 'quotaBox'; q.style.marginTop = '12px';
   box.appendChild(q);
   var btn = el('button','btn small','Catat 1 Undangan Selesai');
-  btn.type = 'button'; btn.style.marginTop = '12px'; btn.style.width = '100%';
-  btn.addEventListener('click', function(){
-    quota += 1; saveQuota(); renderQuota();
-    toast(quota > FREE_QUOTA
-      ? 'Kuota gratis 15 undangan sudah terlewati. Mohon donasi ke Bank Best ya.'
-      : 'Tercatat. Sisa kuota gratis: ' + Math.max(0, FREE_QUOTA - quota) + ' undangan.');
-  });
+  btn.type = 'button'; btn.id = 'consumeQuotaBtn';
+  btn.style.marginTop = '12px'; btn.style.width = '100%';
+  btn.addEventListener('click', function(){ consumeQuota(btn); });
   box.appendChild(btn);
   var donate = el('div','donate-box hidden');
   donate.id = 'donateBox';
   donate.style.marginTop = '14px';
   donate.appendChild(el('h3', null, 'Donasi ke Bank Best'));
-  donate.appendChild(el('p', null, 'Terima kasih sudah memakai Best Invitation lebih dari 15 undangan. Mohon donasi Rp100.000 untuk 1–30 undangan tambahan, berlaku kelipatan, ke Bank Best melalui kanal Support Bank Best berikut:'));
+  donate.appendChild(el('p', null, 'Kuota undangan sudah habis. Mohon donasi Rp100.000 untuk 1–30 undangan tambahan, berlaku kelipatan, ke Bank Best melalui kanal Support Bank Best berikut:'));
   var qrisRow = el('div','copy-row');
   var qrisInfo = el('div');
   qrisInfo.appendChild(el('small', null, 'QRIS ShopeePay'));
@@ -877,36 +1005,116 @@ function quotaBox(){
     row.appendChild(copy);
     donate.appendChild(row);
   });
-  var waNote = el('p', null, 'Sesudah donasi, kirim bukti donasi lewat WhatsApp ke Bang Best untuk persetujuan undangan ke-16 dan seterusnya. Lampirkan foto/screenshot bukti transfer di WhatsApp.');
+  var waNote = el('p', null, 'Sesudah donasi, kirim bukti donasi lewat WhatsApp ke Bang Best untuk persetujuan. Lampirkan foto/screenshot bukti transfer di WhatsApp. Kuota bertambah sesudah Bang Best menyetujui di spreadsheet.');
   donate.appendChild(waNote);
   var waBtn = el('a','btn small','Kirim Bukti Donasi via WhatsApp');
-  waBtn.href = 'https://wa.me/6282388494114?text=' + encodeURIComponent('Halo Bang Best, saya pembuat undangan di Best Invitation. Saya sudah membuat lebih dari 15 undangan dan sudah berdonasi ke Bank Best. Berikut saya lampirkan bukti donasinya. Mohon persetujuan untuk undangan ke-16 dan seterusnya. Nama: ... Nominal donasi: Rp100.000 untuk 1-30 undangan tambahan (berlaku kelipatan). Kanal: QRIS/E-Wallet ShopeePay/BSI');
+  waBtn.href = 'https://wa.me/6282388494114?text=' + encodeURIComponent('Halo Bang Best, saya pembuat undangan di Best Invitation. Kuota saya sudah habis dan saya sudah berdonasi ke Bank Best. Berikut saya lampirkan bukti donasinya. Mohon persetujuan kuota tambahan. Nama: ... Nomor WhatsApp akun: ... Nominal donasi: Rp100.000 untuk 1-30 undangan tambahan (berlaku kelipatan). Kanal: QRIS/E-Wallet ShopeePay/BSI');
   waBtn.target = '_blank'; waBtn.rel = 'noopener noreferrer';
   waBtn.style.display = 'block'; waBtn.style.textAlign = 'center'; waBtn.style.marginTop = '10px';
+  waBtn.addEventListener('click', function(){
+    if(apiConfigured() && authToken){
+      apiCall('donation_request', {nominal:100000, kanal:'Bank Best / WhatsApp'})
+        .then(function(data){
+          if(data.ok) toast('Permintaan donasi tercatat. Lanjutkan kirim bukti ke Bang Best.');
+        }).catch(function(){});
+    }
+  });
   donate.appendChild(waBtn);
   box.appendChild(donate);
-  var note = el('p','note','15 undangan pertama gratis. Undangan tambahan Rp100.000 per 1–30 undangan, berlaku kelipatan, menunggu donasi dan persetujuan Bang Best lewat bukti WhatsApp. Hitungan ini tersimpan di browser pembuat sebagai pengingat kejujuran, bukan kunci mutlak.');
+  var note = el('p','note','15 undangan pertama gratis per akun. Undangan tambahan Rp100.000 per 1–30 undangan, berlaku kelipatan, menunggu donasi dan persetujuan Bang Best lewat bukti WhatsApp.');
   box.appendChild(note);
   return box;
 }
+function invitationPayload(){
+  return {
+    jenis_pesta:TYPES[state.type] || state.type,
+    judul:(state.coverTitle || '') + ' ' + (state.mainName || ''),
+    nama_utama:state.mainName,
+    nama_kedua:state.showSecond ? state.secondName : '',
+    tanggal_acara:state.event1Date,
+    jam_acara:state.event1Time,
+    tempat:state.event1Place,
+    alamat:state.event1Address,
+    tautan_maps:state.event1Maps,
+    tautan_undangan:location.origin + location.pathname,
+    tema:state.theme,
+    data:{
+      type:state.type, coverTitle:state.coverTitle,
+      mainName:state.mainName, secondName:state.secondName,
+      event1Date:state.event1Date, event1Time:state.event1Time,
+      event1Place:state.event1Place, familyName:state.familyName
+    }
+  };
+}
+function consumeQuota(btn){
+  if(!apiConfigured()){
+    quota += 1; saveQuota(); renderQuota();
+    toast(quota >= FREE_QUOTA
+      ? 'Tercatat lokal. Kuota gratis 15 undangan habis; login server belum tersambung, jadi ini belum kunci per akun.'
+      : 'Tercatat lokal. Sisa kuota gratis: ' + (FREE_QUOTA - quota) + ' undangan.');
+    return;
+  }
+  if(!authToken){
+    toast('Masuk atau daftar dulu agar kuota tercatat per akun.');
+    var wa = document.getElementById('authWhatsapp');
+    if(wa) wa.focus();
+    return;
+  }
+  btn.disabled = true;
+  apiCall('consume', {invitation:invitationPayload()}).then(function(data){
+    if(data.quota) serverQuota = data.quota;
+    if(!data.ok){
+      renderQuota();
+      throw new Error(data.error || 'Kuota tidak bisa dipakai.');
+    }
+    state.invitationId = data.invitationId || '';
+    save(); renderQuota();
+    toast(data.message || 'Satu undangan tercatat di server.');
+  }).catch(function(err){
+    toast(err.message || 'Gagal mencatat undangan ke server.');
+  }).then(function(){ btn.disabled = false; });
+}
 function renderQuota(){
+  renderAuth();
   var q = document.getElementById('quotaBox');
   if(!q) return;
   q.textContent = '';
+  var used, total, remaining, caption;
+  if(apiConfigured() && authToken && serverQuota){
+    used = serverQuota.used; total = serverQuota.total;
+    remaining = serverQuota.remaining;
+    caption = remaining > 0
+      ? 'Sisa kuota server: ' + remaining + ' undangan.'
+      : 'Kuota server habis. Donasi dan persetujuan Bang Best diperlukan untuk kuota tambahan.';
+  } else if(apiConfigured() && authToken){
+    used = 0; total = FREE_QUOTA; remaining = FREE_QUOTA;
+    caption = 'Memuat kuota server…';
+  } else if(apiConfigured()){
+    used = 0; total = FREE_QUOTA; remaining = FREE_QUOTA;
+    caption = 'Masuk untuk melihat kuota akun. 15 undangan pertama gratis per nomor WhatsApp.';
+  } else {
+    used = quota; total = FREE_QUOTA;
+    remaining = Math.max(0, FREE_QUOTA - quota);
+    caption = quota >= FREE_QUOTA
+      ? 'Kuota gratis lokal habis. Server belum tersambung, jadi batas per akun belum terkunci.'
+      : 'Sisa kuota gratis lokal: ' + remaining + ' undangan.';
+  }
   var line = el('p');
-  var b = el('b', null, quota + ' / ' + FREE_QUOTA);
-  line.appendChild(b);
+  line.appendChild(el('b', null, used + ' / ' + total));
   line.appendChild(document.createTextNode(' undangan tercatat'));
   q.appendChild(line);
   var bar = el('div','quota-bar');
   var fill = el('i');
-  fill.style.width = Math.min(100, quota / FREE_QUOTA * 100) + '%';
+  fill.style.width = Math.min(100, total ? used / total * 100 : 100) + '%';
   bar.appendChild(fill); q.appendChild(bar);
-  q.appendChild(el('p', null, quota > FREE_QUOTA
-    ? 'Kuota gratis sudah terlewati ' + (quota - FREE_QUOTA) + ' undangan.'
-    : 'Sisa kuota gratis: ' + (FREE_QUOTA - quota) + ' undangan.'));
+  q.appendChild(el('p', null, caption));
   var donate = document.getElementById('donateBox');
-  if(donate) donate.classList.toggle('hidden', quota <= FREE_QUOTA);
+  if(donate){
+    var exhausted = apiConfigured()
+      ? !!(authToken && serverQuota && serverQuota.remaining <= 0)
+      : quota >= FREE_QUOTA;
+    donate.classList.toggle('hidden', !exhausted);
+  }
 }
 
 /* ===== Simpanan & bagikan ===== */
@@ -989,6 +1197,10 @@ document.getElementById('rsvpForm').addEventListener('submit', function(ev){
   var names = state.mainName + (state.showSecond && state.secondName ? ' & ' + state.secondName : '');
   var text = 'Halo, saya ' + name + '. Konfirmasi kehadiran acara ' + TYPES[state.type] + ' ' + names +
     ': ' + hadir + ', jumlah tamu ' + count + ' orang. Terima kasih.';
+  if(apiConfigured() && state.invitationId){
+    apiCall('rsvp', {invitationId:state.invitationId, nama_tamu:name,
+      jumlah_tamu:count, kehadiran:hadir}).catch(function(){});
+  }
   window.open('https://wa.me/' + phone + '?text=' + encodeURIComponent(text), '_blank', 'noopener');
 });
 document.getElementById('wishForm').addEventListener('submit', function(ev){
@@ -996,6 +1208,10 @@ document.getElementById('wishForm').addEventListener('submit', function(ev){
   var name = document.getElementById('wishName').value.trim();
   var message = document.getElementById('wishMessage').value.trim();
   if(!name || !message) return;
+  if(apiConfigured() && state.invitationId){
+    apiCall('wish', {invitationId:state.invitationId, nama:name, ucapan:message})
+      .catch(function(){});
+  }
   state.wishes.unshift({name:name, message:message});
   state.wishes = state.wishes.slice(0,100);
   save(); renderWishes();
@@ -1011,6 +1227,8 @@ document.getElementById('copyGift').addEventListener('click', function(){
 
 buildEditor();
 render();
+renderQuota();
+refreshServerQuota();
 </script>
 </body>
 </html>

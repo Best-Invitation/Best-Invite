@@ -32,9 +32,36 @@ amplop digital + kirim kado, dan penutup keluarga.
 
 ## Kuota & donasi
 
-**30 undangan pertama gratis.** Hitungan terpakai/sisa dan tombol
-*Catat 1 Undangan Selesai* hanya tampil di mode edit. Sesudah melewati 30,
-pembuat diminta donasi ke **Bank Best** melalui kanal Support Bank Best
-(QRIS/E-Wallet ShopeePay dan BSI). Hitungan tersimpan di browser pembuat
-sebagai pengingat kejujuran, bukan kunci mutlak — halaman ini statis tanpa
-server/akun, jadi ucapan tamu juga tersimpan di browser tamu masing-masing.
+**15 undangan pertama gratis per akun.** Tambahan **Rp100.000 per 1–30
+undangan, berlaku kelipatan**, melalui kanal Support Bank Best
+(QRIS/E-Wallet ShopeePay dan BSI). Bukti donasi dikirim lewat WhatsApp ke
+Bang Best; kuota bertambah sesudah Bang Best mengubah
+`status_persetujuan` pada tab **Donasi** spreadsheet menjadi **Disetujui**.
+
+## Login & kuota server (Apps Script)
+
+Backend ada di `apps-script-best-invitation.gs` dan memakai Google
+Spreadsheet **Database Best Invitation**. Fiturnya: daftar/masuk nama +
+WhatsApp + kata sandi (hash + salt, bukan plaintext), token sesi ter-hash
+dengan masa berlaku, kuota server, pencatatan undangan atomik dengan
+`LockService`, RSVP, ucapan, dan permintaan donasi.
+
+Cara deploy:
+
+1. Buka spreadsheet Database Best Invitation, menu **Extensions → Apps
+   Script** (atau buat proyek Apps Script baru dari akun pemilik spreadsheet).
+2. Hapus isi editor, tempel seluruh isi `apps-script-best-invitation.gs`,
+   lalu simpan.
+3. Jalankan fungsi `setupBestInvitation` sekali dan setujui izin akses
+   spreadsheet. Fungsi ini idempoten: membuat tab/kolom yang belum ada
+   tanpa menghapus data lama.
+4. **Deploy → New deployment → Web app**. Pilih **Execute as: Me** dan
+   **Who has access: Anyone**, lalu deploy dan salin URL `/exec`.
+5. Di `index.html`, isi konstanta `BEST_INVITATION_API_URL` dengan URL
+   `/exec` tersebut, lalu unggah ulang frontend.
+6. Uji daftar akun baru, catat undangan, dan persetujuan donasi. Untuk
+   perubahan backend berikutnya gunakan **Deploy → Manage deployments →
+   Edit → New version** agar URL tetap sama.
+
+Selama `BEST_INVITATION_API_URL` kosong, frontend jujur menampilkan bahwa
+login server belum tersambung dan kuota masih hitungan browser lokal.
