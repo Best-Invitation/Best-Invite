@@ -621,7 +621,7 @@ function rememberDraftMeta(){
 }
 function save(localOnly){
   try{ localStorage.setItem(LS_STATE, JSON.stringify(state)); }
-  catch(e){ toast('Penyimpanan browser penuh. Unduh simpanan JSON agar editan tidak hilang.'); }
+  catch(e){ toast('Penyimpanan browser penuh. Masuk lalu tekan Simpan Draft agar editan tersimpan di Spreadsheet.'); }
   if(localOnly) return;
   localDraftUpdatedAt = Date.now();
   rememberDraftMeta();
@@ -680,7 +680,7 @@ function refreshServerQuota(){
 /* ===== Draf edit di Google Spreadsheet =====
  * Sesudah login, editan tersimpan otomatis (debounce) ke tab Draf
  * spreadsheet per pengguna, jadi pindah komputer tinggal login lagi.
- * Tanpa login tetap localStorage + simpanan JSON. Draf tidak mencatat
+ * Tanpa login editan hanya tersimpan di browser ini. Draf tidak mencatat
  * undangan dan tidak mengurangi kuota; daftar tamu pembuat tidak ikut
  * disimpan ke server. */
 function draftPayload(){
@@ -692,7 +692,7 @@ function renderDraftStatus(){
   var box = document.getElementById('draftStatus');
   if(!box) return;
   if(!apiConfigured()){
-    box.textContent = 'Draf Spreadsheet belum tersambung. Editan tersimpan di browser ini dan bisa diunduh sebagai JSON.';
+    box.textContent = 'Draf Spreadsheet belum tersambung. Editan tersimpan di browser ini.';
   } else if(!authToken || !authUser){
     box.textContent = 'Masuk dulu agar draf edit tersimpan otomatis ke Google Spreadsheet dan bisa dilanjutkan di komputer lain. Tanpa masuk, editan hanya tersimpan di browser ini.';
   } else {
@@ -2073,38 +2073,7 @@ function buildActions(fs){
     'Sesudah masuk, draf edit tersimpan otomatis ke Google Spreadsheet. ' +
     'Pindah HP/komputer tinggal masuk lagi, draf terbaru dimuat. ' +
     'Draf tidak mengurangi kuota dan tidak mengubah undangan tercatat. ' +
-    'Tanpa masuk, editan hanya tersimpan di browser ini atau berkas JSON.'));
-  var dl = el('button','btn small ghost','Unduh Simpanan JSON'); dl.type = 'button';
-  dl.addEventListener('click', function(){
-    var blob = new Blob([JSON.stringify(state, null, 2)], {type:'application/json'});
-    var a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = 'best-invitation-simpanan.json';
-    document.body.appendChild(a); a.click();
-    setTimeout(function(){ URL.revokeObjectURL(a.href); a.remove(); }, 500);
-    toast('Simpanan JSON diunduh.');
-  });
-  fs.appendChild(dl);
-  var openLabel = el('label');
-  openLabel.appendChild(el('span', null, 'Buka lagi simpanan JSON'));
-  var file = el('input'); file.type = 'file'; file.accept = 'application/json,.json';
-  file.addEventListener('change', function(){
-    var f = file.files && file.files[0];
-    if(!f) return;
-    var reader = new FileReader();
-    reader.onload = function(){
-      try{
-        state = sanitize(JSON.parse(reader.result));
-        migrateOldExample(state);
-        save(); buildEditor(); render();
-        toast('Simpanan dibuka. Selamat melanjutkan edit.');
-      }catch(e){ toast('Berkas simpanan tidak valid.'); }
-    };
-    reader.readAsText(f);
-    file.value = '';
-  });
-  openLabel.appendChild(file);
-  fs.appendChild(openLabel);
+    'Tanpa masuk, editan hanya tersimpan di browser ini.'));
   fs.appendChild(el('p','note',
     'Cara bagikan undangan: 1) Edit undangan sampai selesai. ' +
     '2) Klik “Catat 1 Undangan Selesai” sekali di panel Akun, Kuota & Donasi. ' +

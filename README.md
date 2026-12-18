@@ -30,13 +30,11 @@ asli tamu tetap bersih.
    **Kembali Mengedit** untuk melanjutkan tanpa kehilangan isian.
 3. Sesudah masuk, hasil edit tersimpan otomatis sebagai draf di Google
    Spreadsheet (tab **Draf**, satu draf per pengguna) dan tombol **Simpan
-   Draf ke Spreadsheet** tersedia di panel Simpanan & Bagikan. Pindah
+   Draft** tersedia di panel Simpanan & Bagikan. Pindah
    HP/komputer tinggal masuk lagi: draf server yang lebih baru dimuat
    dengan pemberitahuan. Draf tidak mengurangi kuota dan tidak mengubah
    undangan tercatat; daftar tamu pembuat tidak ikut disimpan ke server.
    Tanpa masuk, hasil edit hanya tersimpan otomatis di browser pembuat.
-   **Unduh Simpanan JSON** / **Buka lagi simpanan JSON** tetap tersedia
-   sebagai cadangan berkas.
 4. **Bagikan undangan:** sesudah edit selesai, klik **Catat 1 Undangan
    Selesai** sekali di panel Akun, Kuota & Donasi. Undangan tersimpan di
    server, lalu tambahkan nama tamu di panel **Daftar Tamu & Kirim
