@@ -575,14 +575,14 @@ function sanitize(raw){
 }
 
 function migrateOldExample(s){
-  /* Simpanan lama contoh Robil & Zulyanti menimpa contoh baru Bang Best &
-     Dek M. Ganti hanya field contoh lama itu, dan hanya bila undangan
-     belum tercatat; nama editan pengguna sendiri tidak ditimpa. Login,
-     daftar tamu, dan isian lain dipertahankan. */
+  /* Simpanan lama contoh Aisyah & Rizky dan Robil & Zulyanti menimpa
+     contoh baru Bang Best & Dek M. Ganti hanya field contoh lama itu,
+     dan hanya bila undangan belum tercatat; nama editan pengguna sendiri
+     tidak ditimpa. Login, daftar tamu, dan isian lain dipertahankan. */
   if(!s || s.type !== 'pernikahan' || s.invitationId) return false;
-  var oldMain = /robil/i.test(s.mainName || '');
-  var oldSecond = /zulyanti/i.test(s.secondName || '');
-  var oldFamily = /robil|zulyanti/i.test(s.familyName || '');
+  var oldMain = /robil|aisyah/i.test(s.mainName || '');
+  var oldSecond = /zulyanti|rizky/i.test(s.secondName || '');
+  var oldFamily = /robil|zulyanti|aisyah|rizky/i.test(s.familyName || '');
   if(!oldMain && !oldSecond && !oldFamily) return false;
   if(oldMain){ s.mainName = 'Bang Best'; s.mainInfo = PRESETS.pernikahan.mainInfo; }
   if(oldSecond){ s.secondName = 'Dek M'; s.secondInfo = PRESETS.pernikahan.secondInfo; }
