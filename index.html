@@ -2065,7 +2065,7 @@ function buildActions(fs){
   var draftStatus = el('div','auth-status');
   draftStatus.id = 'draftStatus';
   fs.appendChild(draftStatus);
-  var saveDraftBtn = el('button','btn small','Simpan Draf ke Spreadsheet');
+  var saveDraftBtn = el('button','btn small','Simpan Draft');
   saveDraftBtn.type = 'button'; saveDraftBtn.id = 'saveDraftBtn';
   saveDraftBtn.addEventListener('click', function(){ saveDraftToServer(true); });
   fs.appendChild(saveDraftBtn);
