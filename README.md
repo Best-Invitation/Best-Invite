@@ -28,9 +28,15 @@ asli tamu tetap bersih.
    dan nomor WhatsApp RSVP. Tekan **Pratinjau Undangan** di kepala panel
    edit untuk melihat undangan layar penuh persis tampilan tamu, lalu
    **Kembali Mengedit** untuk melanjutkan tanpa kehilangan isian.
-3. Hasil edit tersimpan otomatis di browser pembuat. Gunakan **Unduh Simpanan
-   JSON** untuk menyimpan hasil edit dan **Buka lagi simpanan JSON** untuk
-   melanjutkannya.
+3. Sesudah masuk, hasil edit tersimpan otomatis sebagai draf di Google
+   Spreadsheet (tab **Draf**, satu draf per pengguna) dan tombol **Simpan
+   Draf ke Spreadsheet** tersedia di panel Simpanan & Bagikan. Pindah
+   HP/komputer tinggal masuk lagi: draf server yang lebih baru dimuat
+   dengan pemberitahuan. Draf tidak mengurangi kuota dan tidak mengubah
+   undangan tercatat; daftar tamu pembuat tidak ikut disimpan ke server.
+   Tanpa masuk, hasil edit hanya tersimpan otomatis di browser pembuat.
+   **Unduh Simpanan JSON** / **Buka lagi simpanan JSON** tetap tersedia
+   sebagai cadangan berkas.
 4. **Bagikan undangan:** sesudah edit selesai, klik **Catat 1 Undangan
    Selesai** sekali di panel Akun, Kuota & Donasi. Undangan tersimpan di
    server, lalu tambahkan nama tamu di panel **Daftar Tamu & Kirim
@@ -100,7 +106,7 @@ WhatsApp + kata sandi (hash + salt, bukan plaintext), token sesi ter-hash
 dengan masa berlaku, kuota server, pencatatan undangan atomik dengan
 `LockService` (termasuk menyimpan isi undangan `data_json`, dipecah ke
 kolom `data_json`–`data_json_6` agar foto unggahan ikut terbagikan),
-kolom `slug` nama tautan cantik unik (setup mengisi slug undangan lama
+action `save_draft`/`load_draft` wajib token untuk draf edit per pengguna di tab **Draf** (whitelist field, tanpa token/kata sandi/daftar tamu), kolom `slug` nama tautan cantik unik (setup mengisi slug undangan lama
 yang belum punya), action publik `get_invitation` untuk tamu membuka
 tautan `?u=<slug>` atau tautan lama `?inv=<id>`,
 `update_invitation` khusus pemilik untuk memperbarui undangan terbagikan
@@ -163,3 +169,9 @@ Cara mengaktifkan akun Bang Best:
 Sesudah mengubah `apps-script-best-invitation.gs`, deploy versi baru
 (**Deploy → Manage deployments → Edit → New version**, Execute as Me,
 Anyone) agar URL API tetap sama, lalu unggah `index.html` terbaru.
+Untuk fitur draf Spreadsheet: tempel backend terbaru, jalankan
+`setupBestInvitation()` sekali agar tab **Draf** dibuat, deploy versi
+baru (URL sama), unggah `index.html`, lalu uji masuk di dua browser:
+edit di browser pertama, masuk di browser kedua, draf terbaru harus
+termuat. Deployment lama sebelum fitur ini menjawab draf belum bisa
+diperiksa/disimpan sampai versi baru dideploy.

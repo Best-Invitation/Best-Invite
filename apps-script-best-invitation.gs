@@ -1,7 +1,7 @@
 /**
  * Best Invitation — Bikin Event Spesial Terindah
- * Backend Google Apps Script untuk login, kuota server, undangan,
- * RSVP, ucapan, dan permintaan donasi.
+ * Backend Google Apps Script untuk login, kuota server, draf edit
+ * per pengguna di tab Draf, undangan, RSVP, ucapan, dan donasi.
  *
  * Administrator (Bang Best): pengguna dengan status "Administrator" di tab
  * Pengguna berkuota tanpa batas dan bisa memakai action admin_*.
@@ -56,7 +56,12 @@ var SHEET_HEADERS = {
     'bukti_donasi', 'status_persetujuan', 'kuota_tambahan',
     'disetujui_oleh', 'tanggal_persetujuan'
   ],
-  Pengaturan: ['kunci', 'nilai', 'keterangan']
+  Pengaturan: ['kunci', 'nilai', 'keterangan'],
+  Draf: [
+    'id_pengguna', 'data_json', 'data_json_2', 'data_json_3',
+    'data_json_4', 'data_json_5', 'data_json_6', 'tanggal_diubah',
+    'diubah_client'
+  ]
 };
 
 /** Jalankan sekali dari editor Apps Script untuk membuat/memastikan tab & kolom. */
@@ -114,7 +119,8 @@ function doGet() {
     tagline: 'Bikin Event Spesial Terindah',
     freeQuota: FREE_QUOTA,
     donationAmount: DONATION_AMOUNT,
-    donationQuota: DONATION_QUOTA
+    donationQuota: DONATION_QUOTA,
+    draft: true
   });
 }
 
@@ -126,6 +132,8 @@ function doPost(e) {
     if (action === 'login') return json_(login_(body));
     if (action === 'logout') return json_(logout_(body));
     if (action === 'me' || action === 'quota') return json_(me_(body));
+    if (action === 'save_draft') return json_(saveDraft_(body));
+    if (action === 'load_draft') return json_(loadDraft_(body));
     if (action === 'consume' || action === 'record_invitation') {
       return json_(consumeInvitation_(body));
     }
@@ -305,6 +313,134 @@ function requireAuth_(token) {
     }
   }
   throw new Error('Sesi tidak valid. Silakan masuk lagi.');
+}
+
+
+/* ================= Draf edit per pengguna =================
+ * Satu baris tab Draf per pengguna. Draf hanya simpanan editan agar
+ * pembuat bisa pindah komputer: tidak mencatat undangan, tidak memakai
+ * kuota, dan tidak mengubah undangan tercatat. Field melewati whitelist
+ * undangan ditambah penanda undangan tercatat (id/slug) agar tautan
+ * bagikan tidak hilang saat pindah komputer. Token, kata sandi, dan
+ * daftar tamu pembuat (nama + nomor WhatsApp tamu) tidak disimpan.
+ */
+function sanitizeDraftData_(raw) {
+  var data = sanitizeInvitationData_(raw);
+  if (raw && typeof raw === 'object') {
+    ['invitationId', 'invitationSlug', 'customSlug'].forEach(function(key) {
+      if (typeof raw[key] === 'string') data[key] = cleanText_(raw[key], 200);
+    });
+  }
+  return data;
+}
+
+function draftDataPatch_(raw) {
+  var data = sanitizeDraftData_(raw);
+  var text = JSON.stringify(data);
+  while (text.length > 240000 && data.uploadedGallery &&
+         data.uploadedGallery.length) {
+    data.uploadedGallery.pop();
+    text = JSON.stringify(data);
+  }
+  if (text.length > 240000 && data.uploadedPhoto) {
+    delete data.uploadedPhoto;
+    text = JSON.stringify(data);
+  }
+  if (text.length > 240000) {
+    delete data.wishes;
+    text = JSON.stringify(data);
+  }
+  if (text.length > 240000) text = '{}';
+  var patch = {};
+  ['data_json', 'data_json_2', 'data_json_3', 'data_json_4',
+   'data_json_5', 'data_json_6'].forEach(function(column, index) {
+    patch[column] = text.slice(index * 40000, (index + 1) * 40000);
+  });
+  return patch;
+}
+
+function readDraftData_(row) {
+  var text = ['data_json', 'data_json_2', 'data_json_3', 'data_json_4',
+    'data_json_5', 'data_json_6'].map(function(column) {
+    return String(row[column] || '');
+  }).join('');
+  var data = {};
+  try { data = JSON.parse(text || '{}'); } catch (e) { data = {}; }
+  return sanitizeDraftData_(data);
+}
+
+function findDraft_(userId) {
+  var table = readTable_('Draf');
+  for (var i = 0; i < table.rows.length; i++) {
+    if (String(table.rows[i].id_pengguna || '') === String(userId || '')) {
+      return {row: table.rows[i], rowNumber: table.rowNumbers[i]};
+    }
+  }
+  return null;
+}
+
+function draftClientTime_(value, fallback) {
+  var date = parseDate_(value);
+  if (!date) return fallback;
+  // Jam perangkat yang jauh di masa depan tidak boleh mengunci draf.
+  var maxTime = Date.now() + 5 * 60 * 1000;
+  return new Date(Math.min(date.getTime(), maxTime));
+}
+
+function draftResponse_(row) {
+  var clientDate = parseDate_(row.diubah_client);
+  var serverDate = parseDate_(row.tanggal_diubah);
+  return {
+    data: readDraftData_(row),
+    updatedAt: (clientDate || serverDate || new Date(0)).toISOString(),
+    serverUpdatedAt: serverDate ? serverDate.toISOString() : ''
+  };
+}
+
+function saveDraft_(body) {
+  return withLock_(function() {
+    ensureWorkbook_();
+    var auth = requireAuth_(body.token);
+    var now = new Date();
+    var clientDate = draftClientTime_(
+      body.clientUpdatedAt || body.updatedAt, now);
+    var found = findDraft_(auth.row.id_pengguna);
+    if (found && body.force !== true) {
+      var existingClientDate = parseDate_(found.row.diubah_client);
+      if (existingClientDate &&
+          existingClientDate.getTime() > clientDate.getTime()) {
+        return {
+          ok: false,
+          code: 'DRAFT_OLDER',
+          error: 'Draf di Spreadsheet lebih baru daripada editan ini.',
+          draft: draftResponse_(found.row)
+        };
+      }
+    }
+    var patch = draftDataPatch_(body.draft || body.data || body.state || {});
+    patch.tanggal_diubah = now;
+    patch.diubah_client = clientDate.toISOString();
+    if (found) {
+      updateObject_('Draf', found.rowNumber, patch);
+    } else {
+      patch.id_pengguna = auth.row.id_pengguna;
+      appendObject_('Draf', patch);
+    }
+    return {
+      ok: true,
+      updatedAt: clientDate.toISOString(),
+      serverUpdatedAt: now.toISOString(),
+      message: 'Draf tersimpan di Google Spreadsheet.'
+    };
+  });
+}
+
+function loadDraft_(body) {
+  ensureWorkbook_();
+  var auth = requireAuth_(body.token);
+  var found = findDraft_(auth.row.id_pengguna);
+  if (!found) return {ok: true, draft: null};
+  return {ok: true, draft: draftResponse_(found.row)};
 }
 
 /* ================= Kuota & undangan ================= */

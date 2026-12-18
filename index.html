@@ -386,6 +386,8 @@ body.previewing .topbar{justify-content:center}
 var LS_STATE = 'bestInvitationStateV1';
 var LS_QUOTA = 'bestInvitationQuotaV1';
 var LS_AUTH_TOKEN = 'bestInvitationAuthTokenV1';
+var LS_DRAFT_UPDATED = 'bestInvitationDraftUpdatedV1';
+var LS_DRAFT_OWNER = 'bestInvitationDraftOwnerV1';
 var FREE_QUOTA = 15;
 /* Isi dengan URL Web App Apps Script sesudah deploy, contoh:
    var BEST_INVITATION_API_URL = 'https://script.google.com/macros/s/XXXX/exec';
@@ -598,12 +600,36 @@ catch(e){ state = defaultState('pernikahan'); }
 var quota = 0;
 try{ quota = Math.max(0, parseInt(localStorage.getItem(LS_QUOTA) || '0', 10) || 0); }catch(e){}
 
-function save(){
+var localDraftUpdatedAt = 0;
+var localDraftOwner = '';
+try{
+  localDraftUpdatedAt = Math.max(0,
+    parseInt(localStorage.getItem(LS_DRAFT_UPDATED) || '0', 10) || 0);
+  localDraftOwner = localStorage.getItem(LS_DRAFT_OWNER) || '';
+}catch(e){}
+var draftDirty = false;
+var draftSaving = false;
+var draftTimer = null;
+var draftLoadedForUser = '';
+var draftStatusText = '';
+function rememberDraftMeta(){
+  try{
+    localStorage.setItem(LS_DRAFT_UPDATED, String(localDraftUpdatedAt || 0));
+    if(localDraftOwner) localStorage.setItem(LS_DRAFT_OWNER, localDraftOwner);
+    else localStorage.removeItem(LS_DRAFT_OWNER);
+  }catch(e){}
+}
+function save(localOnly){
   try{ localStorage.setItem(LS_STATE, JSON.stringify(state)); }
   catch(e){ toast('Penyimpanan browser penuh. Unduh simpanan JSON agar editan tidak hilang.'); }
+  if(localOnly) return;
+  localDraftUpdatedAt = Date.now();
+  rememberDraftMeta();
+  draftDirty = true;
+  scheduleDraftSave();
 }
 function saveQuota(){ try{ localStorage.setItem(LS_QUOTA, String(quota)); }catch(e){} }
-if(migratedOldExample) save();
+if(migratedOldExample) save(true);
 var authToken = '';
 try{ authToken = localStorage.getItem(LS_AUTH_TOKEN) || ''; }catch(e){}
 var authUser = null;
@@ -639,15 +665,170 @@ function refreshServerQuota(){
   return apiCall('me').then(function(data){
     if(!data.ok) throw new Error(data.error || 'Sesi tidak valid.');
     renderQuota(); renderAuth();
+    loadDraftFromServer();
     return data;
   }).catch(function(err){
     if(/sesi|masuk/i.test(err.message || '')){
-      saveAuthToken(''); authUser = null; serverQuota = null;
+      saveAuthToken(''); authUser = null; serverQuota = null; draftLoadedForUser = '';
     }
-    renderQuota(); renderAuth();
+    renderQuota(); renderAuth(); renderDraftStatus();
     return null;
   });
 }
+
+
+/* ===== Draf edit di Google Spreadsheet =====
+ * Sesudah login, editan tersimpan otomatis (debounce) ke tab Draf
+ * spreadsheet per pengguna, jadi pindah komputer tinggal login lagi.
+ * Tanpa login tetap localStorage + simpanan JSON. Draf tidak mencatat
+ * undangan dan tidak mengurangi kuota; daftar tamu pembuat tidak ikut
+ * disimpan ke server. */
+function draftPayload(){
+  var data = clone(state);
+  delete data.guestList;
+  return data;
+}
+function renderDraftStatus(){
+  var box = document.getElementById('draftStatus');
+  if(!box) return;
+  if(!apiConfigured()){
+    box.textContent = 'Draf Spreadsheet belum tersambung. Editan tersimpan di browser ini dan bisa diunduh sebagai JSON.';
+  } else if(!authToken || !authUser){
+    box.textContent = 'Masuk dulu agar draf edit tersimpan otomatis ke Google Spreadsheet dan bisa dilanjutkan di komputer lain. Tanpa masuk, editan hanya tersimpan di browser ini.';
+  } else {
+    box.textContent = draftStatusText ||
+      'Draf edit tersimpan otomatis ke Google Spreadsheet sesudah masuk.';
+  }
+  var btn = document.getElementById('saveDraftBtn');
+  if(btn) btn.disabled = draftSaving;
+}
+function scheduleDraftSave(){
+  renderDraftStatus();
+  if(!apiConfigured() || !authToken || !authUser || guestMode) return;
+  clearTimeout(draftTimer);
+  draftTimer = setTimeout(function(){ saveDraftToServer(false); }, 2500);
+}
+function saveDraftToServer(force){
+  if(guestMode) return Promise.resolve(null);
+  if(!apiConfigured() || !authToken || !authUser){
+    if(force) toast('Masuk dulu di panel Akun, Kuota & Donasi agar draf bisa disimpan ke Spreadsheet.');
+    renderDraftStatus();
+    return Promise.resolve(null);
+  }
+  if(draftSaving) return Promise.resolve(null);
+  clearTimeout(draftTimer);
+  draftSaving = true;
+  draftStatusText = 'Menyimpan draf ke Google Spreadsheet…';
+  renderDraftStatus();
+  var sentUpdatedAt = localDraftUpdatedAt || Date.now();
+  return apiCall('save_draft', {
+    draft:draftPayload(),
+    clientUpdatedAt:new Date(sentUpdatedAt).toISOString(),
+    force:!!force
+  }).then(function(data){
+    if(data && data.code === 'DRAFT_OLDER' && data.draft){
+      draftDirty = false;
+      applyServerDraft(data.draft, true);
+      toast('Draf di Spreadsheet lebih baru, editan terbaru dari server sudah dimuat.');
+      return data;
+    }
+    if(!data || !data.ok) throw new Error((data && data.error) || 'Draf gagal disimpan.');
+    if(localDraftUpdatedAt === sentUpdatedAt) draftDirty = false;
+    localDraftOwner = String(authUser.id || '');
+    rememberDraftMeta();
+    draftStatusText = 'Draf tersimpan di Google Spreadsheet pukul ' +
+      new Intl.DateTimeFormat('id-ID',{hour:'2-digit',minute:'2-digit',timeZone:'Asia/Jakarta'}).format(new Date()) +
+      ' WIB. Pindah komputer tinggal masuk lagi.';
+    if(force) toast('Draf tersimpan di Google Spreadsheet.');
+    if(draftDirty) scheduleDraftSave();
+    return data;
+  }).catch(function(err){
+    draftStatusText = 'Draf belum tersimpan ke Spreadsheet: ' +
+      (err.message || 'server tidak terjangkau') +
+      ' Editan tetap aman di browser ini; coba tombol Simpan Draf lagi.';
+    if(force) toast(draftStatusText);
+    return null;
+  }).then(function(result){
+    draftSaving = false;
+    renderDraftStatus();
+    return result;
+  });
+}
+function applyServerDraft(draft, notify){
+  if(!draft || !draft.data) return false;
+  var keepGuestList = state.guestList || [];
+  state = sanitize(draft.data);
+  state.guestList = keepGuestList;
+  migrateOldExample(state);
+  var serverTime = Date.parse(draft.updatedAt || '');
+  localDraftUpdatedAt = isNaN(serverTime) ? Date.now() : serverTime;
+  localDraftOwner = authUser ? String(authUser.id || '') : localDraftOwner;
+  draftDirty = false;
+  rememberDraftMeta();
+  save(true);
+  if(typeof buildEditor === 'function') buildEditor();
+  render();
+  draftStatusText = 'Draf dari Google Spreadsheet sudah dimuat. Selamat melanjutkan edit di perangkat ini.';
+  renderDraftStatus();
+  if(notify) toast('Draf dari Google Spreadsheet dimuat.');
+  return true;
+}
+function loadDraftFromServer(){
+  if(!apiConfigured() || !authToken || !authUser || guestMode){
+    renderDraftStatus();
+    return Promise.resolve(null);
+  }
+  var userId = String(authUser.id || '');
+  if(draftLoadedForUser === userId) return Promise.resolve(null);
+  draftLoadedForUser = userId;
+  draftStatusText = 'Memeriksa draf di Google Spreadsheet…';
+  renderDraftStatus();
+  return apiCall('load_draft').then(function(data){
+    if(!data || !data.ok) throw new Error((data && data.error) || 'Draf gagal dimuat.');
+    var ownerMismatch = !!(localDraftOwner && localDraftOwner !== userId);
+    if(data.draft && data.draft.data){
+      var serverTime = Date.parse(data.draft.updatedAt || '');
+      if(ownerMismatch || isNaN(serverTime) || serverTime > localDraftUpdatedAt){
+        applyServerDraft(data.draft, true);
+      } else {
+        localDraftOwner = userId;
+        rememberDraftMeta();
+        draftStatusText = 'Editan di perangkat ini lebih baru; draf Spreadsheet akan diperbarui otomatis.';
+        renderDraftStatus();
+        if(draftDirty || localDraftUpdatedAt > serverTime) scheduleDraftSave();
+      }
+      return data;
+    }
+    if(ownerMismatch){
+      /* Isian di browser ini milik akun sebelumnya: jangan unggah ke
+         akun baru sebelum pengguna benar-benar mengedit sesudah masuk. */
+      localDraftOwner = userId;
+      draftDirty = false;
+      rememberDraftMeta();
+      draftStatusText = 'Belum ada draf Spreadsheet untuk akun ini. Editan berikutnya akan tersimpan otomatis.';
+    } else {
+      localDraftOwner = userId;
+      rememberDraftMeta();
+      draftStatusText = 'Belum ada draf di Spreadsheet. Editan akan tersimpan otomatis ke Google Spreadsheet.';
+      if(localDraftUpdatedAt > 0){
+        draftDirty = true;
+        scheduleDraftSave();
+      }
+    }
+    renderDraftStatus();
+    return data;
+  }).catch(function(err){
+    draftLoadedForUser = '';
+    draftStatusText = 'Draf Spreadsheet belum bisa diperiksa: ' +
+      (err.message || 'server tidak terjangkau') +
+      ' Editan tetap tersimpan di browser ini.';
+    renderDraftStatus();
+    return null;
+  });
+}
+document.addEventListener('visibilitychange', function(){
+  if(document.visibilityState === 'hidden' && draftDirty) saveDraftToServer(false);
+});
 
 var toastTimer = null;
 function toast(msg){
@@ -1088,7 +1269,7 @@ function syncEditor(){
     if(input.type === 'checkbox') input.checked = !!val;
     else input.value = val == null ? '' : val;
   });
-  syncSwatches(); renderQuota(); renderSendGuests(); renderShareBox();
+  syncSwatches(); renderQuota(); renderSendGuests(); renderShareBox(); renderDraftStatus();
 }
 function shrinkImage(file, cb){
   var reader = new FileReader();
@@ -1156,8 +1337,9 @@ function renderAuth(){
     out.addEventListener('click', function(){
       apiCall('logout').catch(function(){}).then(function(){
         saveAuthToken(''); authUser = null; serverQuota = null;
-        adminData = null; adminError = '';
-        renderAuth(); renderQuota(); toast('Sudah keluar.');
+        adminData = null; adminError = ''; draftLoadedForUser = '';
+        clearTimeout(draftTimer);
+        renderAuth(); renderQuota(); renderDraftStatus(); toast('Sudah keluar.');
       });
     });
     box.appendChild(out);
@@ -1198,6 +1380,8 @@ function renderAuth(){
       authUser = data.user; serverQuota = data.quota;
       pass.value = '';
       renderAuth(); renderQuota();
+      draftLoadedForUser = '';
+      loadDraftFromServer();
       toast(isAdminUser()
         ? 'Berhasil masuk sebagai Administrator — tanpa batas.'
         : action === 'register' ? 'Akun dibuat. Kuota gratis 15 undangan aktif.' : 'Berhasil masuk.');
@@ -1878,7 +2062,19 @@ function loadGuests(){
 
 /* ===== Simpanan & bagikan ===== */
 function buildActions(fs){
-  var dl = el('button','btn small','Unduh Simpanan JSON'); dl.type = 'button';
+  var draftStatus = el('div','auth-status');
+  draftStatus.id = 'draftStatus';
+  fs.appendChild(draftStatus);
+  var saveDraftBtn = el('button','btn small','Simpan Draf ke Spreadsheet');
+  saveDraftBtn.type = 'button'; saveDraftBtn.id = 'saveDraftBtn';
+  saveDraftBtn.addEventListener('click', function(){ saveDraftToServer(true); });
+  fs.appendChild(saveDraftBtn);
+  fs.appendChild(el('p','note',
+    'Sesudah masuk, draf edit tersimpan otomatis ke Google Spreadsheet. ' +
+    'Pindah HP/komputer tinggal masuk lagi, draf terbaru dimuat. ' +
+    'Draf tidak mengurangi kuota dan tidak mengubah undangan tercatat. ' +
+    'Tanpa masuk, editan hanya tersimpan di browser ini atau berkas JSON.'));
+  var dl = el('button','btn small ghost','Unduh Simpanan JSON'); dl.type = 'button';
   dl.addEventListener('click', function(){
     var blob = new Blob([JSON.stringify(state, null, 2)], {type:'application/json'});
     var a = document.createElement('a');
