@@ -68,6 +68,11 @@ input,textarea,select{font-family:inherit;font-size:1rem}
 .cover-amp{font-size:.62em;line-height:1;color:var(--accent)}
 .cover-date{font-family:var(--font-display);font-size:1.05rem;color:var(--ink);margin-bottom:26px}
 .cover-photo{width:min(320px,82vw);aspect-ratio:1;object-fit:cover;border-radius:22px;margin:18px auto 4px;border:3px solid var(--accent);box-shadow:var(--shadow);display:block}
+.example-stamp{position:absolute;top:20px;right:16px;z-index:3;transform:rotate(-12deg);pointer-events:none;border:3px double var(--primary);border-radius:8px;padding:5px 14px 6px;color:var(--primary);background:color-mix(in srgb,var(--surface) 72%,transparent);font-weight:700;letter-spacing:.28em;text-indent:.28em;font-size:1rem;line-height:1.2;text-transform:uppercase;opacity:.92}
+.example-cta{margin-top:18px;display:grid;justify-items:center;gap:6px}
+.example-cta .btn{max-width:100%;white-space:normal;text-align:center;line-height:1.35}
+body.previewing .example-stamp,body.previewing .example-cta{display:none!important}
+@media(max-width:560px){.example-stamp{top:14px;right:10px;font-size:.82rem;padding:4px 10px 5px;border-width:2px}}
 .guest-notice{background:#fff1cf;color:#856404;border-radius:12px;padding:11px 13px;font-size:.88rem;margin:14px auto 0;max-width:460px}
 .send-guest-row{border:1.5px solid var(--soft);border-radius:14px;padding:12px;display:grid;gap:8px;text-align:left}
 .send-guest-row b{color:var(--primary);overflow-wrap:anywhere}
@@ -196,6 +201,7 @@ body.previewing .topbar{justify-content:center}
   <!-- Sampul -->
   <div class="cover" id="sampul">
     <div class="frame">
+      <span class="example-stamp hidden" id="exampleStamp" aria-label="Ini hanya contoh">CONTOH</span>
       <p class="cover-kicker" data-out="coverTitle">The Wedding Of</p>
       <img class="cover-photo hidden" id="coverPhoto" alt="Foto utama undangan">
       <h1 class="cover-names" id="coverNames"><span class="cover-name-line" id="coverMainName">Bang Best</span><span class="cover-name-line cover-amp" id="coverAmp">&amp;</span><span class="cover-name-line" id="coverSecondName">Dek M</span></h1>
@@ -207,6 +213,9 @@ body.previewing .topbar{justify-content:center}
         <p>di tempat</p>
       </div>
       <button class="btn" id="openBtn" type="button">Buka Undangan</button>
+      <div class="example-cta hidden" id="exampleCta">
+        <button class="btn ghost" id="tryCreateBtn" type="button">Mau coba bikin undangan? Klik di sini</button>
+      </div>
       <p class="guest-notice hidden" id="guestNotice" role="status"></p>
     </div>
   </div>
@@ -695,6 +704,15 @@ function invitationSlugFromUrl(){
     return (new URLSearchParams(location.search).get('u') || '')
       .trim().toLowerCase().slice(0,80);
   }catch(e){ return ''; }
+}
+function updateExampleChrome(){
+  /* Stempel CONTOH + tombol coba bikin undangan hanya di halaman utama
+     contoh/pembuat. Tautan tamu tercatat (?u=/?inv=) tetap bersih. */
+  var isGuestLink = !!(invitationSlugFromUrl() || invitationIdFromUrl());
+  var stamp = document.getElementById('exampleStamp');
+  var cta = document.getElementById('exampleCta');
+  if(stamp) stamp.classList.toggle('hidden', isGuestLink);
+  if(cta) cta.classList.toggle('hidden', isGuestLink);
 }
 function slugifyClient(text){
   var slug = String(text == null ? '' : text)
@@ -1973,6 +1991,13 @@ document.getElementById('editToggle').addEventListener('click', function(){
   document.body.classList.toggle('editing');
   this.textContent = document.body.classList.contains('editing') ? 'Selesai Edit' : 'Edit Template';
 });
+document.getElementById('tryCreateBtn').addEventListener('click', function(){
+  if(guestMode) return;
+  document.body.classList.remove('previewing');
+  document.getElementById('previewBack').classList.add('hidden');
+  document.body.classList.add('editing');
+  document.getElementById('editToggle').textContent = 'Selesai Edit';
+});
 document.getElementById('editClose').addEventListener('click', function(){
   document.body.classList.remove('editing');
   document.getElementById('editToggle').textContent = 'Edit Template';
@@ -2052,6 +2077,7 @@ function loadSharedInvitation(){
   var invId = invitationIdFromUrl();
   if(!slug && !invId) return;
   guestMode = true;
+  updateExampleChrome();
   document.getElementById('editToggle').classList.add('hidden');
   document.getElementById('previewBtn').classList.add('hidden');
   document.getElementById('previewBack').classList.add('hidden');
@@ -2092,6 +2118,7 @@ function showGuestNotice(message){
   notice.textContent = message;
   notice.classList.remove('hidden');
 }
+updateExampleChrome();
 buildEditor();
 render();
 renderQuota();

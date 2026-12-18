@@ -11,6 +11,13 @@ ramah HP dan komputer, bahasa Indonesia.
 
 ## Cara pakai
 
+Halaman depan contoh menampilkan stempel miring **CONTOH** di sampul dan
+tombol **Mau coba bikin undangan? Klik di sini** yang membuka Edit
+Template. Stempel dan tombol itu hanya tampil di halaman utama
+contoh/pembuat (dan disembunyikan saat Pratinjau Undangan); tautan tamu
+undangan tercatat (`?u=`/`?inv=`) tidak menampilkannya, jadi undangan
+asli tamu tetap bersih.
+
 1. Buka halaman, tekan **Edit Template**. Panel **Akun, Kuota & Donasi**
    berada paling atas (panel **Administrator** tepat sesudahnya untuk admin),
    lalu **Jenis Pesta & Tampilan**.
